@@ -1,0 +1,92 @@
+// Copyright 2026 The FlutterTV Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+import 'package:flutter/widgets.dart'
+    show
+        BuildContext,
+        EdgeInsets,
+        MediaQuery,
+        MediaQueryData,
+        StatelessWidget,
+        Widget;
+
+/// The title-safe insets UIKit reports on tvOS, in logical pixels.
+///
+/// 80 on the left and right, 60 on the top and bottom. UIKit points equal
+/// Flutter logical pixels on tvOS — the device pixel ratio is 1.0 against a
+/// 1920x1080 window — so these are the same numbers [MediaQuery.paddingOf]
+/// returns there, and they do not vary by model.
+///
+/// Android TV reports nothing equivalent (its guidance is for the app to inset
+/// about 5% itself), so a layout shared between the two platforms gets this
+/// band applied on tvOS only. Use the constant to apply the inset deliberately
+/// where the design wants it, after removing it from [MediaQuery] with
+/// [TvOSRemoveTitleSafePadding]:
+///
+/// ```dart
+/// Padding(padding: kTvOSTitleSafeInsets, child: ...)
+/// ```
+const EdgeInsets kTvOSTitleSafeInsets = EdgeInsets.symmetric(
+  horizontal: 80.0,
+  vertical: 60.0,
+);
+
+/// Reports zero padding to [child]'s subtree, so widgets that consume
+/// [MediaQueryData.padding] stop applying the tvOS title-safe band.
+///
+/// [SafeArea] becomes a no-op underneath this widget, and so does the automatic
+/// padding a [ScrollView] applies when its own `padding` is null — which is
+/// what puts an unexpected band at the two ends of a [ListView] on tvOS and
+/// nowhere else. It defers to [MediaQuery.removePadding], so
+/// [MediaQueryData.viewPadding] is reduced by the padding that was removed
+/// rather than zeroed outright; on tvOS the two are equal and both end up zero.
+/// [MediaQueryData.viewInsets] is untouched, so a keyboard still reports its
+/// height.
+///
+/// Install it once above the app's content and apply
+/// [kTvOSTitleSafeInsets] where the design actually calls for it:
+///
+/// ```dart
+/// MaterialApp(
+///   builder: (context, child) =>
+///       TvOSRemoveTitleSafePadding(child: child!),
+///   home: ...,
+/// )
+/// ```
+///
+/// It is not a no-op on other platforms. Where insets are genuinely reported —
+/// the notch and home indicator on iPhone, the status and navigation bars on
+/// Android — this removes those too and puts content under them. In a codebase
+/// shared with those platforms, install it on tvOS only:
+///
+/// ```dart
+/// builder: (context, child) => TvOSInfo.isTvOS
+///     ? TvOSRemoveTitleSafePadding(child: child!)
+///     : child!,
+/// ```
+class TvOSRemoveTitleSafePadding extends StatelessWidget {
+  /// Creates a widget that reports zero padding to [child].
+  const TvOSRemoveTitleSafePadding({required this.child, super.key});
+
+  /// The subtree that should see zero padding.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // Always wrapping, with no early return for the already-zero case: the
+    // shape of the built subtree is part of the contract. Returning a bare
+    // `child` in one case and a MediaQuery in the other changes the root's
+    // runtimeType, and Element.updateChild then unmounts and re-inflates
+    // everything below it, losing scroll positions, controllers and in-flight
+    // animations on any transition into or out of all-zero insets.
+    return MediaQuery.removePadding(
+      context: context,
+      removeLeft: true,
+      removeTop: true,
+      removeRight: true,
+      removeBottom: true,
+      child: child,
+    );
+  }
+}
