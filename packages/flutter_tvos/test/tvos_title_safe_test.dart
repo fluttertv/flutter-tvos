@@ -30,7 +30,7 @@ void main() {
       );
     }
 
-    testWidgets('reports zero padding and viewPadding to the subtree', (
+    testWidgets('reports zero padding to the subtree', (
       WidgetTester tester,
     ) async {
       late MediaQueryData inner;
@@ -50,6 +50,54 @@ void main() {
 
       expect(inner.padding, EdgeInsets.zero);
       expect(inner.viewPadding, EdgeInsets.zero);
+    });
+
+    testWidgets('reduces viewPadding by what it removed, and leaves viewInsets',
+        (
+      WidgetTester tester,
+    ) async {
+      // The reason to defer to MediaQuery.removePadding rather than zero both
+      // by hand. On tvOS padding and viewPadding are equal, so the two are
+      // indistinguishable there; a phone with the keyboard up is where they
+      // differ, and that is the shared-codebase case.
+      const EdgeInsets phonePadding = EdgeInsets.only(top: 47.0);
+      const EdgeInsets phoneViewPadding =
+          EdgeInsets.only(top: 47.0, bottom: 34.0);
+      const EdgeInsets keyboard = EdgeInsets.only(bottom: 300.0);
+
+      late MediaQueryData inner;
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData.fromView(tester.view).copyWith(
+            padding: phonePadding,
+            viewPadding: phoneViewPadding,
+            viewInsets: keyboard,
+          ),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: TvOSRemoveTitleSafePadding(
+              child: Builder(
+                builder: (BuildContext context) {
+                  inner = MediaQuery.of(context);
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(inner.padding, EdgeInsets.zero);
+      expect(
+        inner.viewPadding,
+        const EdgeInsets.only(bottom: 34.0),
+        reason: 'viewPadding should lose only the padding that was removed',
+      );
+      expect(
+        inner.viewInsets,
+        keyboard,
+        reason: 'the keyboard still has to report its height',
+      );
     });
 
     testWidgets('leaves everything else in the MediaQuery alone', (
@@ -154,7 +202,6 @@ void main() {
     });
   });
 }
-
 
 /// A child that records how often it was inflated from scratch.
 class _Counter extends StatefulWidget {
