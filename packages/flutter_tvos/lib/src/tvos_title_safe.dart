@@ -35,14 +35,18 @@ const EdgeInsets kTvOSTitleSafeInsets = EdgeInsets.symmetric(
 /// Reports zero padding to [child]'s subtree, so widgets that consume
 /// [MediaQueryData.padding] stop applying the tvOS title-safe band.
 ///
-/// [SafeArea] becomes a no-op underneath this widget, and so does the automatic
-/// padding a [ScrollView] applies when its own `padding` is null — which is
-/// what puts an unexpected band at the two ends of a [ListView] on tvOS and
-/// nowhere else. It defers to [MediaQuery.removePadding], so
-/// [MediaQueryData.viewPadding] is reduced by the padding that was removed
-/// rather than zeroed outright; on tvOS the two are equal and both end up zero.
+/// [SafeArea] stops adding the reported padding underneath this widget, and so
+/// does the automatic padding a [ScrollView] applies when its own `padding` is
+/// null — which is what puts an unexpected band at the two ends of a [ListView]
+/// on tvOS and nowhere else.
+///
+/// It defers to [MediaQuery.removePadding], so [MediaQueryData.viewPadding] is
+/// reduced by the padding that was removed rather than zeroed outright, and
 /// [MediaQueryData.viewInsets] is untouched, so a keyboard still reports its
-/// height.
+/// height. On tvOS padding and viewPadding are equal and both end up zero, so
+/// [SafeArea] really is a no-op there. Elsewhere a
+/// `SafeArea(maintainBottomViewPadding: true)` still honours whatever
+/// viewPadding exceeds padding — the keyboard case.
 ///
 /// Install it once above the app's content and apply
 /// [kTvOSTitleSafeInsets] where the design actually calls for it:

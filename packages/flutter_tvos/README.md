@@ -267,12 +267,6 @@ gets the band on tvOS only, and a `ScrollView` whose own `padding` is null
 consumes those insets along its main axis, which is what puts an unexpected
 band at the two ends of a `ListView`.
 
-UIKit reports title-safe insets on tvOS — 80 on the left and right, 60 on the
-top and bottom — where Android TV reports none. A layout shared between the two
-gets the band on tvOS only, and a `ScrollView` whose own `padding` is null
-consumes those insets along its main axis, which is what puts an unexpected
-band at the two ends of a `ListView`.
-
 `TvOSRemoveTitleSafePadding` reports zero padding to the subtree, and
 `kTvOSTitleSafeInsets` puts the inset back where the design actually calls for
 it:
@@ -285,8 +279,11 @@ MaterialApp(
 )
 ```
 
-`SafeArea` becomes a no-op underneath that widget, so an app that relies on it
-should apply `kTvOSTitleSafeInsets` itself.
+`SafeArea` stops adding the reported padding underneath that widget, so an app
+that relies on it should apply `kTvOSTitleSafeInsets` itself. On tvOS that makes
+it a no-op outright; elsewhere a `SafeArea(maintainBottomViewPadding: true)`
+still honours whatever `viewPadding` exceeds `padding`, which is the keyboard
+case.
 
 It is not a no-op on other platforms: where insets are genuinely reported — the
 notch and home indicator on iPhone, the status and navigation bars on Android —
@@ -298,6 +295,11 @@ builder: (BuildContext context, Widget? child) => TvOSInfo.isTvOS
     ? TvOSRemoveTitleSafePadding(child: child!)
     : child!,
 ```
+
+That conditional is safe because `TvOSInfo.isTvOS` is decided once for the
+process. A condition that can change while the app runs does not belong in this
+position: the two branches build different subtree roots, so flipping one would
+unmount everything below.
 
 ## API Reference
 
