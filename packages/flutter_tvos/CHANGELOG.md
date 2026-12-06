@@ -1,3 +1,19 @@
+## 1.2.0
+
+- New: `TvOSRemoveTitleSafePadding` reports zero `MediaQuery` padding to its
+  subtree, and `kTvOSTitleSafeInsets` exposes the insets UIKit reports on tvOS
+  (80 horizontal, 60 vertical) so an app can apply them where it wants them.
+  This is for the band that appears at the two ends of a `ListView` on tvOS and
+  on no other platform: a `ScrollView` with a null `padding` consumes
+  `MediaQuery.padding` along its main axis. The widget defers to
+  `MediaQuery.removePadding`, so `viewPadding` is reduced by what was removed
+  rather than zeroed, and `viewInsets` is untouched.
+- It is not a no-op off tvOS: where insets are genuinely reported it removes
+  those too. The README shows the `TvOSInfo.isTvOS` guard for a shared widget
+  tree.
+- No default changed: `MediaQuery.padding` still reports the title-safe insets
+  as before.
+
 ## 1.1.4
 
 - Documentation: the README describes how the Menu button (Back on the

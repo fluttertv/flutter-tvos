@@ -15,6 +15,9 @@ Part of the [flutter-tvos](https://fluttertv.dev) project — an open-source Flu
   speed, touchpad dead zone, swipe thresholds), plus raw-touch and
   high-level swipe listeners. Basic focus navigation needs no package —
   the engine provides it (see [Remote Control](#remote-control-siri-remote))
+- **Title-safe insets** — remove the band UIKit reports on tvOS and nowhere
+  else, and apply it where the design wants it (see [The title-safe
+  area](#the-title-safe-area))
 
 ## Getting Started
 
@@ -22,7 +25,7 @@ Add `flutter_tvos` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_tvos: ^1.1.4
+  flutter_tvos: ^1.2.0
 ```
 
 ## Usage
@@ -255,6 +258,48 @@ TvRemoteController.instance.addSwipeListener((event) {
 
 Raw `addRawListener` callbacks still receive every touch point in
 parallel — the two layers are independent.
+
+## The title-safe area
+
+UIKit reports title-safe insets on tvOS — 80 on the left and right, 60 on the
+top and bottom — where Android TV reports none. A layout shared between the two
+gets the band on tvOS only, and a `ScrollView` whose own `padding` is null
+consumes those insets along its main axis, which is what puts an unexpected
+band at the two ends of a `ListView`.
+
+`TvOSRemoveTitleSafePadding` reports zero padding to the subtree, and
+`kTvOSTitleSafeInsets` puts the inset back where the design actually calls for
+it:
+
+```dart
+MaterialApp(
+  builder: (BuildContext context, Widget? child) =>
+      TvOSRemoveTitleSafePadding(child: child!),
+  home: Padding(padding: kTvOSTitleSafeInsets, child: ...),
+)
+```
+
+`SafeArea` stops adding the reported padding underneath that widget, so an app
+that relies on it should apply `kTvOSTitleSafeInsets` itself. On tvOS that makes
+it a no-op outright; elsewhere a `SafeArea(maintainBottomViewPadding: true)`
+still honours whatever `viewPadding` exceeds `padding`, which is the keyboard
+case.
+
+It is not a no-op on other platforms: where insets are genuinely reported — the
+notch and home indicator on iPhone, the status and navigation bars on Android —
+it removes those too. In a codebase shared with those platforms, install it on
+tvOS only:
+
+```dart
+builder: (BuildContext context, Widget? child) => TvOSInfo.isTvOS
+    ? TvOSRemoveTitleSafePadding(child: child!)
+    : child!,
+```
+
+That conditional is safe because `TvOSInfo.isTvOS` is decided once for the
+process. A condition that can change while the app runs does not belong in this
+position: the two branches build different subtree roots, so flipping one would
+unmount everything below.
 
 ## API Reference
 
