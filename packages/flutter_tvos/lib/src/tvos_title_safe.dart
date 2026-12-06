@@ -13,10 +13,15 @@ import 'package:flutter/widgets.dart'
 
 /// The title-safe insets UIKit reports on tvOS, in logical pixels.
 ///
-/// 80 on the left and right, 60 on the top and bottom. UIKit points equal
-/// Flutter logical pixels on tvOS — the device pixel ratio is 1.0 against a
-/// 1920x1080 window — so these are the same numbers [MediaQuery.paddingOf]
-/// returns there, and they do not vary by model.
+/// 80 on the left and right, 60 on the top and bottom, in points — which on
+/// tvOS are Flutter's logical pixels, so these are the same numbers
+/// [MediaQuery.paddingOf] returns there.
+///
+/// Measured, not derived: EdgeInsets(80.0, 60.0, 80.0, 60.0) with a device
+/// pixel ratio of 1.0 against a 1920x1080 window, on the simulator at tvOS 18.5
+/// and 26.5. Whether every model lays out at that size — a 4K output in
+/// particular — was not checked on a device, so re-measure before relying on
+/// the constant for one that might not.
 ///
 /// Android TV reports nothing equivalent (its guidance is for the app to inset
 /// about 5% itself), so a layout shared between the two platforms gets this
