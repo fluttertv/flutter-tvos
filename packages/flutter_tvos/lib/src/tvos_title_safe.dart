@@ -6,8 +6,14 @@ import 'package:flutter/widgets.dart'
     show
         BuildContext,
         EdgeInsets,
+        // ListView, SafeArea and ScrollView are shown for the dartdoc links
+        // below -- they are what this widget exists to explain -- not because
+        // any code here constructs one.
+        ListView,
         MediaQuery,
         MediaQueryData,
+        SafeArea,
+        ScrollView,
         StatelessWidget,
         Widget;
 
