@@ -29,3 +29,5 @@ export 'src/rcu/tv_remote_controller.dart'
         TvRemoteTouchListener,
         TvRemoteTouchPhase;
 export 'src/rcu/swipe_detector.dart' show SwipeDirection, SwipeEvent;
+export 'src/tvos_title_safe.dart'
+    show TvOSRemoveTitleSafePadding, kTvOSTitleSafeInsets;
