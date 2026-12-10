@@ -2,6 +2,55 @@
 
 All notable changes to flutter-tvos will be documented here.
 
+## [1.13.2] - 2026-12-10
+
+### Changed
+
+- **Engine artifacts rebuilt from the tvOS patch set** and published as
+  [`engine-8371b26d4892086c0a603af1516deb430b197660`](https://github.com/fluttertv/engine-artifacts/releases/tag/engine-8371b26d4892086c0a603af1516deb430b197660).
+  Flutter itself stays at 3.50.2 (`7ba05ddf9b7af365a5d690bd7c42718d74a17a75`):
+  only the patch set moved, so there is no SDK change in this release. All six
+  variants were rebuilt and the tvOS engine unit tests ran on a tvOS 26.5
+  simulator. Everything below comes with those artifacts.
+
+### Fixed
+
+- **Siri Remote swipes reach Flutter over a platform view.** Flutter content
+  drawn above an embedded native view — a video surface, a map — answered the
+  remote's directional buttons and ignored swipes, which reads as a focus bug
+  and is not one. `ForwardingGestureRecognizer` is the only route by which a
+  touch landing on a platform view reaches the framework, and on tvOS it came
+  up with an empty `allowedTouchTypes`, so UIKit never attached it to the
+  remote's touches — they all arrive as indirect ones. The buttons kept
+  working because a press is not a touch.
+
+  Two things follow from those swipes arriving. A force-touch cancel is now
+  routed to the remote plugin, so a swipe cancelled mid-sequence stops its
+  arrow-key auto-repeat instead of firing on. And the plugin no longer
+  synthesises arrow keys while VoiceOver is running: the touch surface
+  belongs to VoiceOver then, and a second mover would leave the highlight a
+  user sees and the item they were just told about pointing at different
+  things. Directional presses are not touches, so VoiceOver navigation is
+  unchanged, and the raw touch channel is still fed for an app that reads
+  positions itself.
+
+- **The stuck-recognizer workaround runs on tvOS.** Upstream guards it with
+  `@available(iOS 26.0, *)`, where the trailing `*` means "assume available
+  on every other platform" — on a tvOS target clang folds that to true, so
+  the method returned before its own workaround, on every tvOS version. A
+  recognizer stuck at `UIGestureRecognizerStateFailed` stops forwarding
+  touches, which produced exactly the symptom above from an unrelated cause.
+
+- **VoiceOver announces a tvOS toggle as a toggle.** `UISwitch` is
+  unavailable on tvOS, so the object that borrows a real switch's traits on
+  iOS is compiled out of this patch set, and a `Switch` was announced as a
+  bare "1" or "0" — UIKit's own convention for a switch value, which
+  VoiceOver reads as on or off only when the element also carries the
+  toggle-button trait. The trait is now set on tvOS for a node with a toggled
+  or checked state that is not in a mutually exclusive group; a radio button
+  keeps its own announcement, and no value changes. The trait is pinned by the
+  engine's unit tests; what VoiceOver then says wants a device to confirm.
+
 ## [1.13.1] - 2026-12-05
 
 ### Changed
