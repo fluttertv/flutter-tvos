@@ -2,6 +2,19 @@
 
 All notable changes to flutter-tvos will be documented here.
 
+## [1.13.2] - 2026-12-10
+
+### Changed
+
+- **Upgraded to Flutter 3.50.2** (`7ba05ddf9b7af365a5d690bd7c42718d74a17a75`).
+  Engine artifacts rebuilt from the ported patch set and published as
+  [`engine-8371b26d4892086c0a603af1516deb430b197660`](https://github.com/fluttertv/engine-artifacts/releases/tag/engine-8371b26d4892086c0a603af1516deb430b197660).
+
+  Ported automatically by the release train: the patch set applied and the tvOS
+  engine unit tests passed, the CLI analyzes and tests clean against the new
+  SDK, and the end-to-end matrix ran on a tvOS simulator with the device
+  profile and release builds compiled.
+
 ## [1.13.1] - 2026-12-05
 
 ### Changed
