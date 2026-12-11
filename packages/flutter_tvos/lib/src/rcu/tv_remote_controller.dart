@@ -7,7 +7,7 @@ import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart'
     show ErrorDescription, FlutterError, FlutterErrorDetails, visibleForTesting;
 import 'package:flutter/services.dart'
-    show MissingPluginException, PlatformException;
+    show LogicalKeyboardKey, MissingPluginException, PlatformException;
 
 import '../platform_extension.dart' show FlutterTvosPlatform;
 import 'swipe_detector.dart';
@@ -128,6 +128,30 @@ enum TvRemoteTouchPhase {
   clickEnd,
 }
 
+/// Where a key the native plugin synthesised came from.
+///
+/// Two of these produce the very same arrow keys — a swipe across the touch
+/// surface, and a click of the clickpad biased off-centre — and telling those
+/// apart is what this is for: a light touch should not change channel where a
+/// deliberate click should. Read it with [TvRemoteController.sourceOf] from
+/// inside a key handler.
+enum TvKeySource {
+  /// A swipe across the touch surface. Reported when auto-repeat engages,
+  /// which takes [TvRemoteConfig.continuousSwipeMoveThreshold] consecutive
+  /// moves in the same direction.
+  swipe,
+
+  /// A click of the touch surface, pressed in.
+  click,
+
+  /// A physical button: the outer ring, Menu, or Play/Pause.
+  press,
+
+  /// Not the remote at all — Siri, Control Centre or the Now Playing
+  /// controls, which arrive natively as `MPRemoteCommand`.
+  media,
+}
+
 /// Signature for raw touch event listeners.
 typedef TvRemoteTouchListener = void Function(TvRemoteTouchEvent event);
 
@@ -187,6 +211,16 @@ class TvRemoteController {
   SwipeDetector? _cachedSwipe;
   final _rawListeners = <TvRemoteTouchListener>[];
   final _swipeListeners = <SwipeListener>[];
+
+  /// What produced each key the native plugin currently holds down, keyed on
+  /// [LogicalKeyboardKey.keyId].
+  ///
+  /// Native announces the source immediately before the key itself, so the
+  /// entry is already here by the time `Focus.onKeyEvent` runs. It stands
+  /// through auto-repeat — a repeat announces nothing — and is dropped on the
+  /// up. Keys from anywhere else, a Bluetooth keyboard or a `sendKey:` call,
+  /// never appear here at all.
+  final _keySources = <int, TvKeySource>{};
   bool _initialized = false;
 
   /// Bumped on every [_pushConfig] (and [debugReset]) so an in-flight retry
@@ -214,6 +248,7 @@ class TvRemoteController {
     _swipeListeners.clear();
     _cachedSwipe?.onEnd();
     _cachedSwipe = null;
+    _keySources.clear();
     _config = const TvRemoteConfig();
     _initialized = false;
     // Invalidate any in-flight retry loop from a previous test.
@@ -329,11 +364,44 @@ class TvRemoteController {
     _swipeListeners.remove(listener);
   }
 
+  /// What produced [key], or null if this plugin did not announce it or it is
+  /// no longer held.
+  ///
+  /// Ask from inside a key handler — `Focus.onKeyEvent`, a `Shortcuts`
+  /// callback, a `KeyboardListener` — where the answer tells a swiped arrow
+  /// from a clicked one:
+  ///
+  /// ```dart
+  /// if (TvRemoteController.instance.sourceOf(event.logicalKey) ==
+  ///     TvKeySource.swipe) {
+  ///   return KeyEventResult.ignored; // a light touch: leave the channel be
+  /// }
+  /// ```
+  ///
+  /// The answer also holds for a `KeyRepeatEvent`: native announces nothing on
+  /// a repeat, and the entry the original down left behind still stands.
+  /// Reading does not consume it, so two handlers may ask about the same key.
+  ///
+  /// Null means "cannot say", not "not a swipe". An external keyboard's arrow
+  /// never passed through this plugin, and a source named by a newer engine
+  /// than this package knows cannot honestly be reported as one it does know.
+  /// Decide what a screen does with that explicitly rather than treating it as
+  /// any particular source.
+  TvKeySource? sourceOf(LogicalKeyboardKey key) => _keySources[key.keyId];
+
   Future<dynamic> _onTouchMessage(dynamic message) async {
     if (message is! Map) {
       return null;
     }
     final typeStr = message['type'];
+    if (typeStr == TvRemoteProtocol.messageTypeKey) {
+      // Not a touch. It carries no coordinates, so delivering it as one would
+      // push a phantom event at (0, 0) through every raw listener and into the
+      // swipe detector. Handled above the phase parse so it cannot reach
+      // either.
+      _onKeyProvenance(message);
+      return null;
+    }
     final x = (message['x'] as num?)?.toDouble() ?? 0.0;
     final y = (message['y'] as num?)?.toDouble() ?? 0.0;
 
@@ -388,6 +456,34 @@ class TvRemoteController {
     return null;
   }
 
+  /// Record, or forget, where a key came from.
+  ///
+  /// Native sends this immediately *before* the key on a down — after it would
+  /// be useless, `Focus.onKeyEvent` having already run — and again on the
+  /// matching up, with `down: false` and no source.
+  void _onKeyProvenance(Map<dynamic, dynamic> message) {
+    final logical = message['logical'];
+    if (logical is! int) {
+      // Nothing to key the entry on. Guessing which key was meant could
+      // attribute this source to whatever happens to be held, so the whole
+      // message goes: a malformed announcement must change nothing.
+      return;
+    }
+    if (message['down'] != true) {
+      _keySources.remove(logical);
+      return;
+    }
+    final source = _keySourceFromString(message['source']);
+    if (source == null) {
+      // A source this version of the package does not know. Leaving the
+      // previous entry would answer the next question with a stale source,
+      // and a confident wrong answer is worse here than none.
+      _keySources.remove(logical);
+      return;
+    }
+    _keySources[logical] = source;
+  }
+
   void _dispatchSwipe(SwipeEvent event) {
     if (_swipeListeners.isEmpty) {
       return;
@@ -408,6 +504,21 @@ class TvRemoteController {
       }
     }
   }
+}
+
+TvKeySource? _keySourceFromString(dynamic source) {
+  if (source is! String) return null;
+  switch (source) {
+    case TvRemoteProtocol.keySourceSwipe:
+      return TvKeySource.swipe;
+    case TvRemoteProtocol.keySourceClick:
+      return TvKeySource.click;
+    case TvRemoteProtocol.keySourcePress:
+      return TvKeySource.press;
+    case TvRemoteProtocol.keySourceMedia:
+      return TvKeySource.media;
+  }
+  return null;
 }
 
 TvRemoteTouchPhase? _phaseFromString(dynamic type) {
