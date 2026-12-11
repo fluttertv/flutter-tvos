@@ -12,8 +12,10 @@ Part of the [flutter-tvos](https://fluttertv.dev) project — an open-source Flu
 - Get display resolution
 - **Synchronous API** — powered by dart:ffi, zero async overhead
 - **Siri Remote extras** — tuning for how the remote maps to keys (repeat
-  speed, touchpad dead zone, swipe thresholds), plus raw-touch and
-  high-level swipe listeners. Basic focus navigation needs no package —
+  speed, touchpad dead zone, swipe thresholds), raw-touch and high-level
+  swipe listeners, and [where a key came
+  from](#where-a-key-came-from-swipe-click-button) — a swipe and a click send
+  the same arrow key. Basic focus navigation needs no package —
   the engine provides it (see [Remote Control](#remote-control-siri-remote))
 - **Title-safe insets** — remove the band UIKit reports on tvOS and nowhere
   else, and apply it where the design wants it (see [The title-safe
@@ -258,6 +260,80 @@ TvRemoteController.instance.addSwipeListener((event) {
 
 Raw `addRawListener` callbacks still receive every touch point in
 parallel — the two layers are independent.
+
+### Where a key came from (swipe, click, button)
+
+Requires `TvRemoteController.instance.init()` in `main()`.
+
+A swipe across the touch surface and a click near its edge produce the *same*
+arrow key, so the key event alone cannot tell them apart. That matters wherever
+a light, accidental touch must not do what a deliberate click does — not
+changing channel during live TV is the case this was built for.
+
+`sourceOf` answers for a key while it is held:
+
+```dart
+Focus(
+  onKeyEvent: (node, event) {
+    if (event is KeyUpEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (TvRemoteController.instance.sourceOf(event.logicalKey) ==
+        TvKeySource.swipe) {
+      return KeyEventResult.ignored; // a brush of the touchpad: leave it alone
+    }
+    return changeChannel(event.logicalKey);
+  },
+  child: player,
+)
+```
+
+`TvKeySource` has four values: `swipe`, `click` (the touch surface pressed in),
+`press` (a physical button — the outer ring, Menu, Play/Pause) and `media`
+(not the remote at all: Siri, Control Centre, the Now Playing controls).
+
+The answer stands for a `KeyRepeatEvent` as much as for the down that started
+it, and reading does not consume it, so more than one handler may ask.
+
+`null` means **cannot say** — not "not a swipe":
+
+- an external Bluetooth keyboard's arrow never passes through the remote
+  plugin, so nothing announces it;
+- a source named by a newer engine than this version of the package knows is
+  reported as nothing, rather than as something it might not be;
+- the key is no longer held.
+
+Decide deliberately what a screen does with `null`. Treating it as one
+particular source is how the accidental-touch bug comes back.
+
+#### Testing it in your app
+
+Drive `debugAnnounceKeySource` rather than crafting a channel message: the wire
+format is internal to this package and free to change.
+
+```dart
+testWidgets('a swiped arrow does not change channel', (tester) async {
+  addTearDown(TvRemoteController.instance.debugReset);
+  TvRemoteController.instance.debugInit();
+  await tester.pumpWidget(const MyPlayer());
+
+  TvRemoteController.instance.debugAnnounceKeySource(
+      LogicalKeyboardKey.arrowRight, TvKeySource.swipe);
+  await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+
+  expect(find.text('BBC One'), findsOneWidget);
+});
+```
+
+#### On an engine build without the announcements
+
+They come from the engine's remote plugin, so on an engine that predates them
+`sourceOf` answers `null` for every key — which is the other reason `null` must
+not be read as "not a swipe". The blunt alternative there is
+`continuousSwipeMoveThreshold` (default 3): the number of consecutive
+same-direction touch samples the native detector needs before it commits to an
+arrow at all. Raising it makes a light touch far less likely to produce one,
+and delays a deliberate swipe by the same amount.
 
 ## The title-safe area
 

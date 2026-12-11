@@ -289,7 +289,8 @@ void main() {
             .setMockMethodCallHandler(TvRemoteChannels.button,
                 (MethodCall call) async {
           if (!nativeReady) {
-            throw MissingPluginException('FlutterTvRemotePlugin not registered');
+            throw MissingPluginException(
+                'FlutterTvRemotePlugin not registered');
           }
           if (call.method == 'configure') {
             configureCalls
@@ -334,7 +335,8 @@ void main() {
 
         expect(configureCalls, isEmpty);
         expect(errors, isNotEmpty,
-            reason: 'budget exhaustion must surface via FlutterError.reportError');
+            reason:
+                'budget exhaustion must surface via FlutterError.reportError');
         expect(errors.single.library, 'flutter_tvos');
         expect(errors.single.exception, isA<MissingPluginException>());
       });
@@ -971,7 +973,8 @@ void main() {
           'down': false,
         });
 
-    test('a clicked arrow and a swiped arrow are the same key, told apart by '
+    test(
+        'a clicked arrow and a swiped arrow are the same key, told apart by '
         'source', () async {
       final controller = TvRemoteController.instance;
       controller.debugInit();
@@ -1011,10 +1014,9 @@ void main() {
       // Native sends nothing on a repeat, so a KeyRepeatEvent has to be
       // answered from the entry the original down left behind.
       await keyDown(LogicalKeyboardKey.arrowUp, 'swipe');
-      expect(controller.sourceOf(LogicalKeyboardKey.arrowUp),
-          TvKeySource.swipe);
-      expect(controller.sourceOf(LogicalKeyboardKey.arrowUp),
-          TvKeySource.swipe,
+      expect(
+          controller.sourceOf(LogicalKeyboardKey.arrowUp), TvKeySource.swipe);
+      expect(controller.sourceOf(LogicalKeyboardKey.arrowUp), TvKeySource.swipe,
           reason: 'reading it must not consume it: two listeners may ask');
 
       await keyUp(LogicalKeyboardKey.arrowUp);
@@ -1055,8 +1057,8 @@ void main() {
       await keyDown(LogicalKeyboardKey.arrowUp, 'press');
       await _sendTouch({'type': 'key', 'down': true, 'source': 'swipe'});
 
-      expect(controller.sourceOf(LogicalKeyboardKey.arrowUp),
-          TvKeySource.press);
+      expect(
+          controller.sourceOf(LogicalKeyboardKey.arrowUp), TvKeySource.press);
     });
 
     test('provenance does not reach raw touch listeners', () async {
@@ -1070,6 +1072,31 @@ void main() {
       // It is not a touch and has no coordinates; delivering it as one would
       // put a phantom event at (0, 0) through every consumer.
       expect(events, isEmpty);
+    });
+
+    test('the test seam and the channel record the same thing', () async {
+      final controller = TvRemoteController.instance;
+      controller.debugInit();
+
+      await keyDown(LogicalKeyboardKey.arrowUp, 'click');
+      final TvKeySource? throughTheChannel =
+          controller.sourceOf(LogicalKeyboardKey.arrowUp);
+      controller.debugReset();
+      controller.debugInit();
+
+      // An app's own tests drive the seam instead of crafting a channel
+      // message, so the two must not drift apart: what the seam records has to
+      // be what a real announcement would have left behind, and passing null
+      // has to mean the up.
+      controller.debugAnnounceKeySource(
+          LogicalKeyboardKey.arrowUp, TvKeySource.click);
+      expect(
+          controller.sourceOf(LogicalKeyboardKey.arrowUp), throughTheChannel);
+      expect(throughTheChannel, isNotNull,
+          reason: 'guard against null == null');
+
+      controller.debugAnnounceKeySource(LogicalKeyboardKey.arrowUp, null);
+      expect(controller.sourceOf(LogicalKeyboardKey.arrowUp), isNull);
     });
 
     test('debugReset forgets what was held', () async {

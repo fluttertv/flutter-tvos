@@ -389,6 +389,31 @@ class TvRemoteController {
   /// any particular source.
   TvKeySource? sourceOf(LogicalKeyboardKey key) => _keySources[key.keyId];
 
+  /// Test-only: stand in for native and announce that [key] came from
+  /// [source], or that it was released when [source] is null.
+  ///
+  /// This exists so an app's own tests can cover the branch they wrote —
+  /// "ignore an arrow that came from a swipe" — without crafting a message in
+  /// a wire format that is internal to this package and free to change.
+  /// Pair it with [debugReset] in `tearDown`, since what it records outlives
+  /// a single test otherwise.
+  ///
+  /// ```dart
+  /// TvRemoteController.instance.debugInit();
+  /// TvRemoteController.instance
+  ///     .debugAnnounceKeySource(LogicalKeyboardKey.arrowRight,
+  ///         TvKeySource.swipe);
+  /// await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+  /// ```
+  @visibleForTesting
+  void debugAnnounceKeySource(LogicalKeyboardKey key, TvKeySource? source) {
+    if (source == null) {
+      _keySources.remove(key.keyId);
+      return;
+    }
+    _keySources[key.keyId] = source;
+  }
+
   Future<dynamic> _onTouchMessage(dynamic message) async {
     if (message is! Map) {
       return null;
