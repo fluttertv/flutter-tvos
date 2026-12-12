@@ -48,7 +48,12 @@ abstract final class TvRemoteProtocol {
 
   // ---- Configure dictionary keys (Dart → native via `configure` method) ----
 
+  /// Consumed by this package's own `SwipeDetector`, which measures short and
+  /// fast swipes from the raw touch stream. It crosses the wire because the
+  /// whole configure dictionary does; nothing native reads it.
   static const String cfgShortSwipeThreshold = 'shortSwipeThreshold';
+
+  /// As [cfgShortSwipeThreshold]: Dart-side, and sent for completeness.
   static const String cfgFastSwipeThreshold = 'fastSwipeThreshold';
   static const String cfgDpadDeadZone = 'dpadDeadZone';
   static const String cfgContinuousSwipeMoveThreshold =
@@ -58,14 +63,43 @@ abstract final class TvRemoteProtocol {
 
   // ---- Key provenance (native → Dart) ----
 
-  /// Message type naming where a synthesised key came from. Sent immediately
-  /// *before* the key itself on a key-down, and again on the matching key-up
-  /// with `down: false` and no source. Carries `logical` (the
-  /// `LogicalKeyboardKey` id) and `down`.
+  /// Message type naming where a synthesised key came from.
+  ///
+  /// A down is sent immediately *before* its key — after it the answer is
+  /// useless, `Focus.onKeyEvent` having already run — and carries
+  /// [fieldLogical], [fieldDown], [fieldSource] and [fieldActuation]. The up
+  /// is sent *after* its key, so a `KeyUpEvent` handler can still read the
+  /// entry, and carries only [fieldLogical] and [fieldDown].
   ///
   /// Repeats send nothing: the entry stands until the up. See
-  /// [TvRemoteController.sourceOf].
+  /// [TvRemoteController.originOf].
   static const String messageTypeKey = 'key';
+
+  // ---- Message field names ----
+  //
+  // Spelled here rather than inline at each lookup so a rename cannot pass
+  // both test suites while the two ends disagree.
+
+  /// Which kind of message this is: a touch phase, or [messageTypeKey].
+  static const String fieldType = 'type';
+
+  /// The `LogicalKeyboardKey.keyId` the message is about.
+  static const String fieldLogical = 'logical';
+
+  /// Whether the key went down (true) or came up (false).
+  static const String fieldDown = 'down';
+
+  /// Which input surface produced the key. Down only.
+  static const String fieldSource = 'source';
+
+  /// Whether a touch was in flight when the key was made. Down only.
+  static const String fieldActuation = 'actuation';
+
+  /// Touch position, normalised to [-1.0, 1.0]. Touch phases only.
+  static const String fieldX = 'x';
+
+  /// As [fieldX], on the other axis.
+  static const String fieldY = 'y';
 
   /// A swipe across the touch surface.
   static const String keySourceSwipe = 'swipe';
@@ -79,6 +113,19 @@ abstract final class TvRemoteProtocol {
   /// Not the remote — Siri, Control Centre or the Now Playing controls,
   /// which arrive natively as `MPRemoteCommand`.
   static const String keySourceMedia = 'media';
+
+  // ---- Key actuation ----
+  //
+  // One measurable thing: whether a touch was in flight on the remote's
+  // surface when the key was made. Not a second spelling of the source — it
+  // earns its place on [keySourceClick], where a press of the touch surface
+  // and a game controller's button arrive as the same key.
+
+  /// A touch was in flight when the key was made.
+  static const String actuationTouch = 'touch';
+
+  /// None was.
+  static const String actuationMechanical = 'mechanical';
 
   // ---- Method names ----
 

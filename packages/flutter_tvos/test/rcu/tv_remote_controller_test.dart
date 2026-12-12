@@ -67,15 +67,26 @@ void main() {
       expect(events.length, 1);
     });
 
-    test('ignores malformed messages silently', () async {
+    test('drops a message whose phase or position it cannot read', () async {
       final events = <TvRemoteTouchEvent>[];
       TvRemoteController.instance.addRawListener(events.add);
       TvRemoteController.instance.debugInit();
 
       await _sendTouch({'type': 'garbage', 'x': 0.0, 'y': 0.0});
-      await _sendTouch({'type': 'started'}); // missing x,y — treated as 0
-      expect(events.length, 1);
+      // No coordinates. Defaulting them to 0.0 — which this used to do, and
+      // this test used to assert — reads as a finger at the centre of the pad,
+      // and SwipeDetector turns the jump there into a SwipeEvent an app acts
+      // on. A position the package cannot read is one it has nothing true to
+      // say about.
+      await _sendTouch({'type': 'started'});
+      await _sendTouch({'type': 'move', 'x': 'left a bit', 'y': 0.0});
+      expect(events, isEmpty);
+
+      // Not a blanket refusal: a well-formed message of the same phase still
+      // arrives.
+      await _sendTouch({'type': 'started', 'x': 0.1, 'y': 0.2});
       expect(events.single.phase, TvRemoteTouchPhase.started);
+      expect(events.single.x, closeTo(0.1, 1e-9));
     });
 
     test('loc events reach raw listeners', () async {
@@ -341,6 +352,7 @@ void main() {
         expect(errors.single.exception, isA<MissingPluginException>());
       });
     });
+
   });
 
   group('TvRemoteController platform guard', () {
@@ -1095,8 +1107,199 @@ void main() {
       expect(throughTheChannel, isNotNull,
           reason: 'guard against null == null');
 
-      controller.debugAnnounceKeySource(LogicalKeyboardKey.arrowUp, null);
+      // Forgetting is its own method now. A null source states an origin whose
+      // source this package cannot name — which still has an actuation to
+      // report — and that is not the same state as a released key.
+      controller.debugForgetKeySource(LogicalKeyboardKey.arrowUp);
+      expect(controller.originOf(LogicalKeyboardKey.arrowUp), isNull);
       expect(controller.sourceOf(LogicalKeyboardKey.arrowUp), isNull);
+
+      controller.debugAnnounceKeySource(LogicalKeyboardKey.arrowUp, null,
+          touchDerived: true);
+      expect(controller.sourceOf(LogicalKeyboardKey.arrowUp), isNull);
+      expect(controller.originOf(LogicalKeyboardKey.arrowUp)?.touchDerived,
+          isTrue,
+          reason: 'a nameless source is not a missing origin');
+    });
+
+    test('a source decoded at runtime is the value an app wrote down',
+        () async {
+      final controller = TvRemoteController.instance;
+      controller.debugInit();
+
+      await keyDown(LogicalKeyboardKey.arrowUp, 'swipe');
+      final TvKeySource? decoded =
+          controller.sourceOf(LogicalKeyboardKey.arrowUp);
+
+      // The trap this guards. TvKeySource is a class now, so equality is
+      // something the class has to get right rather than something the
+      // language hands over. Dart canonicalises const instances, so a test
+      // written with a const value on BOTH sides of the comparison passes
+      // whatever `==` does — the decode has to be on one side of it, as it is
+      // here, for the comparison to mean anything.
+      expect(decoded, TvKeySource.swipe);
+      expect(decoded == TvKeySource.swipe, isTrue);
+      expect(decoded?.hashCode, TvKeySource.swipe.hashCode,
+          reason: 'equal values must hash alike or a Set/Map of them breaks');
+      expect(identical(decoded, TvKeySource.swipe), isTrue,
+          reason: 'the decode should hand back the canonical instance');
+      expect(decoded.toString(), 'TvKeySource.swipe');
+    });
+
+    test('values is exactly what the wire decode knows', () async {
+      final controller = TvRemoteController.instance;
+      controller.debugInit();
+
+      // Round-trips every public value through its own name. values and the
+      // decoder are two lists of the same four strings, and this is what stops
+      // them drifting: adding a source to one without the other fails here.
+      for (final TvKeySource source in TvKeySource.values) {
+        await keyDown(LogicalKeyboardKey.select, source.name);
+        expect(controller.sourceOf(LogicalKeyboardKey.select), source,
+            reason: 'wire name "${source.name}"');
+        await keyUp(LogicalKeyboardKey.select);
+      }
+    });
+
+    test('a logical id that arrives as a whole double is still recorded',
+        () async {
+      final controller = TvRemoteController.instance;
+      controller.debugInit();
+
+      // JSONMessageCodec is free to hand back 4294968068.0 for a whole
+      // number, and does on some runtimes. Reading only `int` dropped every
+      // announcement there, which disabled swipe-vs-click filtering wholesale
+      // while every test passed.
+      await _sendTouch({
+        'type': 'key',
+        'logical': LogicalKeyboardKey.arrowUp.keyId.toDouble(),
+        'down': true,
+        'source': 'swipe',
+      });
+
+      expect(
+          controller.sourceOf(LogicalKeyboardKey.arrowUp), TvKeySource.swipe);
+    });
+
+    test('a logical id with a fraction is not recorded', () async {
+      final controller = TvRemoteController.instance;
+      controller.debugInit();
+
+      await keyDown(LogicalKeyboardKey.arrowUp, 'press');
+      // Not a key id at all. Truncating it would attribute the source to
+      // whichever key the truncation happens to land on.
+      await _sendTouch({
+        'type': 'key',
+        'logical': LogicalKeyboardKey.arrowUp.keyId + 0.5,
+        'down': true,
+        'source': 'swipe',
+      });
+
+      expect(
+          controller.sourceOf(LogicalKeyboardKey.arrowUp), TvKeySource.press);
+    });
+
+    test('a down field that is neither true nor false changes nothing',
+        () async {
+      final controller = TvRemoteController.instance;
+      controller.debugInit();
+
+      await keyDown(LogicalKeyboardKey.arrowUp, 'click');
+
+      // `!= true` treated all three of these as an up and dropped the entry
+      // for a key that is still held — the opposite of the rule a malformed
+      // announcement is supposed to follow.
+      for (final Object? malformed in <Object?>[null, 0, 'false']) {
+        await _sendTouch({
+          'type': 'key',
+          'logical': LogicalKeyboardKey.arrowUp.keyId,
+          'down': malformed,
+        });
+        expect(
+            controller.sourceOf(LogicalKeyboardKey.arrowUp), TvKeySource.click,
+            reason: 'down: $malformed');
+      }
+
+      // An honest false still releases it.
+      await keyUp(LogicalKeyboardKey.arrowUp);
+      expect(controller.originOf(LogicalKeyboardKey.arrowUp), isNull);
+    });
+
+    test('actuation tells a clicked surface from a controller button',
+        () async {
+      final controller = TvRemoteController.instance;
+      controller.debugInit();
+
+      // Both arrive as UIPressTypeSelect natively and so as the same key with
+      // the same source. The finger is the only difference there is.
+      await _sendTouch({
+        'type': 'key',
+        'logical': LogicalKeyboardKey.select.keyId,
+        'down': true,
+        'source': 'click',
+        'actuation': 'touch',
+      });
+      expect(controller.originOf(LogicalKeyboardKey.select),
+          const TvKeyOrigin(source: TvKeySource.click, touchDerived: true));
+
+      await keyUp(LogicalKeyboardKey.select);
+      await _sendTouch({
+        'type': 'key',
+        'logical': LogicalKeyboardKey.select.keyId,
+        'down': true,
+        'source': 'click',
+        'actuation': 'mechanical',
+      });
+      expect(controller.originOf(LogicalKeyboardKey.select),
+          const TvKeyOrigin(source: TvKeySource.click, touchDerived: false));
+      expect(controller.sourceOf(LogicalKeyboardKey.select), TvKeySource.click,
+          reason: 'the source is the same for both: that is the point');
+    });
+
+    test('an actuation this version cannot read answers cannot-say', () async {
+      final controller = TvRemoteController.instance;
+      controller.debugInit();
+
+      // Absent, and present but unknown. Neither may be forced into one of
+      // the two buckets it is not: a third value from a newer engine must not
+      // read as "no finger".
+      for (final Object? wire in <Object?>[null, 'stylus', 7]) {
+        await _sendTouch({
+          'type': 'key',
+          'logical': LogicalKeyboardKey.arrowUp.keyId,
+          'down': true,
+          'source': 'press',
+          'actuation': wire,
+        });
+        expect(controller.originOf(LogicalKeyboardKey.arrowUp)?.touchDerived,
+            isNull,
+            reason: 'actuation: $wire');
+        await keyUp(LogicalKeyboardKey.arrowUp);
+      }
+    });
+
+    test('an unknown source still answers whether a finger was involved',
+        () async {
+      final controller = TvRemoteController.instance;
+      controller.debugInit();
+
+      await keyDown(LogicalKeyboardKey.arrowDown, 'click');
+      // An engine newer than this package, naming something it has never
+      // heard of. The name is unusable, so sourceOf says so — but the
+      // actuation is a measurement, not a name, and it still classifies.
+      await _sendTouch({
+        'type': 'key',
+        'logical': LogicalKeyboardKey.arrowDown.keyId,
+        'down': true,
+        'source': 'dictation',
+        'actuation': 'mechanical',
+      });
+
+      expect(controller.sourceOf(LogicalKeyboardKey.arrowDown), isNull,
+          reason: 'naming it a source this version knows would be a lie');
+      expect(controller.originOf(LogicalKeyboardKey.arrowDown),
+          const TvKeyOrigin(source: null, touchDerived: false),
+          reason: 'and the stale click must not survive underneath it');
     });
 
     test('debugReset forgets what was held', () async {

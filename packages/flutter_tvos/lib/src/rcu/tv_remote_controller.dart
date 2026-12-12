@@ -135,21 +135,120 @@ enum TvRemoteTouchPhase {
 /// apart is what this is for: a light touch should not change channel where a
 /// deliberate click should. Read it with [TvRemoteController.sourceOf] from
 /// inside a key handler.
-enum TvKeySource {
+///
+/// A class and not an enum because the set is open. These names arrive decoded
+/// off a wire the native plugin writes, and that plugin ships inside the
+/// engine, which is versioned separately from this package: an app can be
+/// running an engine that names a source this package has never heard of.
+/// Anything this package's own code mints — [TvRemoteTouchPhase], say — is
+/// closed, and stays an enum.
+///
+/// `final` and a private constructor together are what make that survivable:
+/// nothing outside can implement this, so a later version can add a member
+/// without it being a breaking change.
+final class TvKeySource {
+  const TvKeySource._(this.name);
+
   /// A swipe across the touch surface. Reported when auto-repeat engages,
   /// which takes [TvRemoteConfig.continuousSwipeMoveThreshold] consecutive
   /// moves in the same direction.
-  swipe,
+  static const TvKeySource swipe = TvKeySource._(TvRemoteProtocol.keySourceSwipe);
 
   /// A click of the touch surface, pressed in.
-  click,
+  ///
+  /// A game controller's primary button arrives as the same press and so reads
+  /// as a click too. [TvKeyOrigin.touchDerived] is what separates them.
+  static const TvKeySource click = TvKeySource._(TvRemoteProtocol.keySourceClick);
 
   /// A physical button: the outer ring, Menu, or Play/Pause.
-  press,
+  static const TvKeySource press = TvKeySource._(TvRemoteProtocol.keySourcePress);
 
   /// Not the remote at all — Siri, Control Centre or the Now Playing
   /// controls, which arrive natively as `MPRemoteCommand`.
-  media,
+  static const TvKeySource media = TvKeySource._(TvRemoteProtocol.keySourceMedia);
+
+  /// Every source this version of the package knows.
+  ///
+  /// Not every source there is: a newer engine can name one that is not here,
+  /// and [TvRemoteController.sourceOf] answers null for it. See
+  /// [TvKeyOrigin.source].
+  static const List<TvKeySource> values = <TvKeySource>[swipe, click, press, media];
+
+  /// The name this source travels under, which is also what it prints as.
+  final String name;
+
+  /// The source [wireName] names, or null if this version does not know it.
+  ///
+  /// Returns the canonical instance, so a value decoded at runtime compares
+  /// equal to the constant an app wrote down. Equality is defined over [name]
+  /// as well, so that holds even if the canonicalisation is ever bypassed —
+  /// without it, a `const` test value and the same value built from a channel
+  /// string would compare differently, and a test would pass while production
+  /// failed.
+  static TvKeySource? _fromWire(Object? wireName) {
+    if (wireName is! String) {
+      return null;
+    }
+    for (final TvKeySource candidate in values) {
+      if (candidate.name == wireName) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  @override
+  bool operator ==(Object other) => other is TvKeySource && other.name == name;
+
+  @override
+  int get hashCode => name.hashCode;
+
+  @override
+  String toString() => 'TvKeySource.$name';
+}
+
+/// What produced a key: where it came from, and whether a finger was on the
+/// remote's surface when it was made.
+///
+/// Read it with [TvRemoteController.originOf]. [TvRemoteController.sourceOf]
+/// is the common half of this and answers the same question as [source].
+final class TvKeyOrigin {
+  /// Both halves of what native reported. Either may be null, and they mean
+  /// different things when they are — see each.
+  const TvKeyOrigin({required this.source, required this.touchDerived});
+
+  /// Where the key came from, or null when native named a source this version
+  /// of the package does not know.
+  ///
+  /// Null here does not mean "no source": it means this package cannot name
+  /// it. [touchDerived] is still answerable in that case, which is the point
+  /// of having both — an app can still tell a finger from a button under an
+  /// engine newer than itself.
+  final TvKeySource? source;
+
+  /// Whether a touch was in flight on the remote's surface when the key was
+  /// made — null when native said nothing, or said something this version
+  /// does not recognise.
+  ///
+  /// This is the only thing that separates a press of the touch surface from a
+  /// game controller's primary button: both arrive as the same key with
+  /// [TvKeySource.click], and only the first has a finger on a surface.
+  /// [TvKeySource.press] and [TvKeySource.media] are false by construction,
+  /// [TvKeySource.swipe] true by construction.
+  final bool? touchDerived;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TvKeyOrigin &&
+      other.source == source &&
+      other.touchDerived == touchDerived;
+
+  @override
+  int get hashCode => Object.hash(source, touchDerived);
+
+  @override
+  String toString() =>
+      'TvKeyOrigin(source: $source, touchDerived: $touchDerived)';
 }
 
 /// Signature for raw touch event listeners.
@@ -215,12 +314,13 @@ class TvRemoteController {
   /// What produced each key the native plugin currently holds down, keyed on
   /// [LogicalKeyboardKey.keyId].
   ///
-  /// Native announces the source immediately before the key itself, so the
-  /// entry is already here by the time `Focus.onKeyEvent` runs. It stands
-  /// through auto-repeat — a repeat announces nothing — and is dropped on the
-  /// up. Keys from anywhere else, a Bluetooth keyboard or a `sendKey:` call,
-  /// never appear here at all.
-  final _keySources = <int, TvKeySource>{};
+  /// Native announces a down immediately before the key itself, so the entry
+  /// is already here by the time `Focus.onKeyEvent` runs, and announces the up
+  /// immediately after its key, so the entry is still here while a
+  /// `KeyUpEvent` handler runs. It stands through auto-repeat — a repeat
+  /// announces nothing. Keys from anywhere else, a hardware keyboard or a
+  /// `sendKey:` call, never appear here at all.
+  final _keyOrigins = <int, TvKeyOrigin>{};
   bool _initialized = false;
 
   /// Bumped on every [_pushConfig] (and [debugReset]) so an in-flight retry
@@ -248,7 +348,7 @@ class TvRemoteController {
     _swipeListeners.clear();
     _cachedSwipe?.onEnd();
     _cachedSwipe = null;
-    _keySources.clear();
+    _keyOrigins.clear();
     _config = const TvRemoteConfig();
     _initialized = false;
     // Invalidate any in-flight retry loop from a previous test.
@@ -387,16 +487,29 @@ class TvRemoteController {
   /// than this package knows cannot honestly be reported as one it does know.
   /// Decide what a screen does with that explicitly rather than treating it as
   /// any particular source.
-  TvKeySource? sourceOf(LogicalKeyboardKey key) => _keySources[key.keyId];
+  TvKeySource? sourceOf(LogicalKeyboardKey key) => originOf(key)?.source;
+
+  /// What produced [key] — its source and whether a finger was on the surface
+  /// — or null if this plugin did not announce it or it is no longer held.
+  ///
+  /// [sourceOf] is the common half of this. Reach for this one when the source
+  /// alone cannot answer: a press of the touch surface and a game
+  /// controller's primary button are both [TvKeySource.click], and only
+  /// [TvKeyOrigin.touchDerived] separates them. It is also what still answers
+  /// under an engine that names a source this package does not know, where
+  /// [sourceOf] is null and the origin is not.
+  TvKeyOrigin? originOf(LogicalKeyboardKey key) => _keyOrigins[key.keyId];
 
   /// Test-only: stand in for native and announce that [key] came from
-  /// [source], or that it was released when [source] is null.
+  /// [source], optionally stating whether a finger was on the surface.
   ///
   /// This exists so an app's own tests can cover the branch they wrote —
   /// "ignore an arrow that came from a swipe" — without crafting a message in
   /// a wire format that is internal to this package and free to change.
   /// Pair it with [debugReset] in `tearDown`, since what it records outlives
-  /// a single test otherwise.
+  /// a single test otherwise. Use [debugForgetKeySource] for the release:
+  /// a null [source] here states an origin whose source this package does not
+  /// know, which is a different thing from no origin at all.
   ///
   /// ```dart
   /// TvRemoteController.instance.debugInit();
@@ -406,34 +519,51 @@ class TvRemoteController {
   /// await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
   /// ```
   @visibleForTesting
-  void debugAnnounceKeySource(LogicalKeyboardKey key, TvKeySource? source) {
-    if (source == null) {
-      _keySources.remove(key.keyId);
-      return;
-    }
-    _keySources[key.keyId] = source;
+  void debugAnnounceKeySource(LogicalKeyboardKey key, TvKeySource? source,
+      {bool? touchDerived}) {
+    _keyOrigins[key.keyId] =
+        TvKeyOrigin(source: source, touchDerived: touchDerived);
+  }
+
+  /// Test-only: stand in for native and announce that [key] was released.
+  ///
+  /// Split from [debugAnnounceKeySource] because a null source and a released
+  /// key are not the same state, and one method could not say both.
+  @visibleForTesting
+  void debugForgetKeySource(LogicalKeyboardKey key) {
+    _keyOrigins.remove(key.keyId);
   }
 
   Future<dynamic> _onTouchMessage(dynamic message) async {
     if (message is! Map) {
       return null;
     }
-    final typeStr = message['type'];
+    final Object? typeStr = message[TvRemoteProtocol.fieldType];
     if (typeStr == TvRemoteProtocol.messageTypeKey) {
-      // Not a touch. It carries no coordinates, so delivering it as one would
-      // push a phantom event at (0, 0) through every raw listener and into the
-      // swipe detector. Handled above the phase parse so it cannot reach
-      // either.
+      // Not a touch: it carries no coordinates. The phase parse below would
+      // reject this type too, so this branch is not what keeps a phantom event
+      // at (0, 0) off the raw listeners today — it is what keeps one off them
+      // if `key` is ever added to the phase table.
       _onKeyProvenance(message);
       return null;
     }
-    final x = (message['x'] as num?)?.toDouble() ?? 0.0;
-    final y = (message['y'] as num?)?.toDouble() ?? 0.0;
 
     final phase = _phaseFromString(typeStr);
     if (phase == null) {
       return null;
     }
+
+    final Object? rawX = message[TvRemoteProtocol.fieldX];
+    final Object? rawY = message[TvRemoteProtocol.fieldY];
+    if (rawX is! num || rawY is! num) {
+      // Not defaulted to the centre of the pad, which is what `?? 0.0` did: a
+      // malformed `move` then read as a jump to (0, 0), and the swipe detector
+      // turned that jump into a SwipeEvent an app would act on. A position
+      // this package cannot read is one it has nothing true to say about.
+      return null;
+    }
+    final double x = rawX.toDouble();
+    final double y = rawY.toDouble();
 
     if (_rawListeners.isNotEmpty) {
       final event = TvRemoteTouchEvent(phase: phase, x: x, y: y);
@@ -483,30 +613,44 @@ class TvRemoteController {
 
   /// Record, or forget, where a key came from.
   ///
-  /// Native sends this immediately *before* the key on a down — after it would
-  /// be useless, `Focus.onKeyEvent` having already run — and again on the
-  /// matching up, with `down: false` and no source.
+  /// Native sends a down immediately *before* its key — after it the answer is
+  /// useless, `Focus.onKeyEvent` having already run — and the up immediately
+  /// *after* its key, so a `KeyUpEvent` handler can still read the entry.
   void _onKeyProvenance(Map<dynamic, dynamic> message) {
-    final logical = message['logical'];
-    if (logical is! int) {
+    final Object? logical = message[TvRemoteProtocol.fieldLogical];
+    if (logical is! num || logical != logical.roundToDouble()) {
       // Nothing to key the entry on. Guessing which key was meant could
       // attribute this source to whatever happens to be held, so the whole
       // message goes: a malformed announcement must change nothing.
+      //
+      // `num` and not `int`: these ids arrive through JSONMessageCodec, which
+      // is free to hand back 4294968068.0 for a whole number, and did on some
+      // runtimes. Reading only `int` dropped every announcement there and
+      // disabled the feature wholesale. Every id in this protocol is far below
+      // 2^53, so the conversion below loses nothing — the fractional check
+      // above is what makes that a fact rather than an assumption.
       return;
     }
-    if (message['down'] != true) {
-      _keySources.remove(logical);
+    final int keyId = logical.toInt();
+    final Object? down = message[TvRemoteProtocol.fieldDown];
+    if (down == false) {
+      _keyOrigins.remove(keyId);
       return;
     }
-    final source = _keySourceFromString(message['source']);
-    if (source == null) {
-      // A source this version of the package does not know. Leaving the
-      // previous entry would answer the next question with a stale source,
-      // and a confident wrong answer is worse here than none.
-      _keySources.remove(logical);
+    if (down != true) {
+      // Neither a down nor an up. Treating it as an up — which is what
+      // `!= true` did — let a missing or numeric field silently drop the entry
+      // for a key that is still held, against the rule two lines up.
       return;
     }
-    _keySources[logical] = source;
+    _keyOrigins[keyId] = TvKeyOrigin(
+      // Null when native named a source this version does not know. The entry
+      // is still recorded: dropping it would take the actuation with it, and
+      // that half still answers. Recording null also clears any stale source
+      // left by an earlier down, which is the half that must not persist.
+      source: TvKeySource._fromWire(message[TvRemoteProtocol.fieldSource]),
+      touchDerived: _touchDerivedFromWire(message[TvRemoteProtocol.fieldActuation]),
+    );
   }
 
   void _dispatchSwipe(SwipeEvent event) {
@@ -531,17 +675,15 @@ class TvRemoteController {
   }
 }
 
-TvKeySource? _keySourceFromString(dynamic source) {
-  if (source is! String) return null;
-  switch (source) {
-    case TvRemoteProtocol.keySourceSwipe:
-      return TvKeySource.swipe;
-    case TvRemoteProtocol.keySourceClick:
-      return TvKeySource.click;
-    case TvRemoteProtocol.keySourcePress:
-      return TvKeySource.press;
-    case TvRemoteProtocol.keySourceMedia:
-      return TvKeySource.media;
+/// Three states, not two: null is "native said nothing, or said something
+/// this version does not recognise". A future value would read as null here
+/// rather than being forced into one of the two buckets it is not.
+bool? _touchDerivedFromWire(Object? actuation) {
+  switch (actuation) {
+    case TvRemoteProtocol.actuationTouch:
+      return true;
+    case TvRemoteProtocol.actuationMechanical:
+      return false;
   }
   return null;
 }

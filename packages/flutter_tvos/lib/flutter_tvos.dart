@@ -23,6 +23,7 @@ export 'src/platform_extension.dart'
 export 'src/rcu/tv_remote_controller.dart'
     show
         SwipeListener,
+        TvKeyOrigin,
         TvKeySource,
         TvRemoteConfig,
         TvRemoteController,

@@ -38,6 +38,21 @@ void main() {
       expect(TvRemoteProtocol.keySourceMedia, 'media');
     });
 
+    test('message field names', () {
+      expect(TvRemoteProtocol.fieldType, 'type');
+      expect(TvRemoteProtocol.fieldLogical, 'logical');
+      expect(TvRemoteProtocol.fieldDown, 'down');
+      expect(TvRemoteProtocol.fieldSource, 'source');
+      expect(TvRemoteProtocol.fieldActuation, 'actuation');
+      expect(TvRemoteProtocol.fieldX, 'x');
+      expect(TvRemoteProtocol.fieldY, 'y');
+    });
+
+    test('key actuation wire values', () {
+      expect(TvRemoteProtocol.actuationTouch, 'touch');
+      expect(TvRemoteProtocol.actuationMechanical, 'mechanical');
+    });
+
     test('configure dictionary keys', () {
       expect(TvRemoteProtocol.cfgShortSwipeThreshold, 'shortSwipeThreshold');
       expect(TvRemoteProtocol.cfgFastSwipeThreshold, 'fastSwipeThreshold');
