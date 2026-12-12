@@ -31,9 +31,16 @@
   `config` as it changes screen used to suppress the report entirely, because
   each superseded push gave up silently.
 - Docs: the README's remote-control section now states what produces no key at
-  all (a tap, an uncommitted swipe, anything under VoiceOver or Switch
-  Control), that a click near the pad edge arrives as an arrow, that a click
-  carries no position and never repeats, and that a detach ends no touch.
+  all (a tap, an uncommitted swipe, a swipe while VoiceOver or Switch Control
+  runs — the gate is on the touch path only, so the outer ring, Menu and the
+  media commands still produce theirs), that a click biased off-centre
+  arrives as `arrowLeft` or `arrowRight` and never as a vertical arrow, that
+  a click reports its position as `0.0` rather than carrying none, and that a
+  detach closes an open click bracket but ends no touch.
+- Docs: the earlier entries above described a `press` source reaching the app
+  from a hardware keyboard, and an actuation that followed from the source.
+  Neither is what the plugin does; both are corrected in place. The field is
+  now `TvKeyOrigin.touchInFlight`, which is what native measures.
 
 ## 1.2.0
 
