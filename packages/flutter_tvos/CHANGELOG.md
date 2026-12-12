@@ -1,3 +1,40 @@
+## [Unreleased]
+
+- New: a key now says where it came from. `TvRemoteController.sourceOf`
+  answers `TvKeySource.swipe`, `click`, `press` or `media` for a key while it
+  is held, which is what separates a swipe across the touch surface from a
+  click near its edge — the two produce the same arrow key, and a screen that
+  changes channel on an arrow would otherwise change channel when a thumb
+  brushes the remote. Needs an engine that sends the announcements; on an
+  older one every key answers `null`.
+- New: `TvKeyFilter.ignoringSwipes` wraps a `Focus.onKeyEvent` handler so the
+  arrows it should ignore never reach it. It adds no widget and no focus node,
+  and does not consume what it filters — a filtered key still moves focus.
+- New: `TvRemoteController.originOf` reports both where a key came from and
+  whether a finger was on the remote's surface when it was made. The second
+  answers what the source cannot: a press of the touch surface and a game
+  controller's primary button arrive as the same key with the same source.
+- New: `TvKeys` groups the keys the plugin sends by meaning — `directional`,
+  `select`, `back`, `playToggle`, `transport`, `paging`. Membership is
+  necessary and not sufficient: an arrow is directional whether it was swiped
+  or clicked, so read it together with the source.
+- Changed: `SwipeDirection` is now `TvDirection`. The old name still works as
+  a deprecated alias, since a swiped arrow and a clicked arrow are the same
+  value and naming the type after the swipe described only one of them.
+- Fixed: a touch message with no readable position no longer reads as a finger
+  at the centre of the pad. It used to default to `(0, 0)`, and the swipe
+  detector turned that jump into a `SwipeEvent` an app would act on.
+- Fixed: when the native `configure` handshake is never acknowledged, the
+  error now names what actually breaks — the plugin's channel stays shut, so
+  no touch events, no swipes and no key sources arrive at all — instead of
+  reporting only that custom tuning was not applied. An app that reassigns
+  `config` as it changes screen used to suppress the report entirely, because
+  each superseded push gave up silently.
+- Docs: the README's remote-control section now states what produces no key at
+  all (a tap, an uncommitted swipe, anything under VoiceOver or Switch
+  Control), that a click near the pad edge arrives as an arrow, that a click
+  carries no position and never repeats, and that a detach ends no touch.
+
 ## 1.2.0
 
 - New: `TvOSRemoveTitleSafePadding` reports zero `MediaQuery` padding to its
