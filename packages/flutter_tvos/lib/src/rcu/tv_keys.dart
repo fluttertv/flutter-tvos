@@ -49,10 +49,18 @@ abstract final class TvKeys {
 
   /// "Go back."
   ///
-  /// Menu arrives as [LogicalKeyboardKey.goBack], Android TV's `KEYCODE_BACK`,
-  /// and deliberately not as Escape — so one binding serves both platforms,
-  /// and an app that binds Escape for desktop does not swallow Menu on a TV.
-  /// Escape is here too because a hardware keyboard's does arrive as itself.
+  /// Both keys, because which one Menu arrives as depends on the engine the
+  /// app is running against. Every tvOS engine up to and including Flutter
+  /// 3.44.8 encodes Menu as [LogicalKeyboardKey.escape]; from 3.50.2 it
+  /// encodes as [LogicalKeyboardKey.goBack], Android TV's `KEYCODE_BACK`, so
+  /// that one binding serves both platforms. This package supports both, and
+  /// cannot tell from Dart which engine it got, so a group that named only one
+  /// would leave Back dead on half the fleet.
+  ///
+  /// The cost is that an app binding Escape for desktop keyboards shares a
+  /// binding with Menu on a TV. That is the lesser evil of the two, and
+  /// [TvRemoteController.sourceOf] tells the two apart when it matters: Menu
+  /// carries [TvKeySource.press], a keyboard carries nothing.
   static final Set<LogicalKeyboardKey> back =
       Set<LogicalKeyboardKey>.unmodifiable(<LogicalKeyboardKey>{
     LogicalKeyboardKey.goBack,

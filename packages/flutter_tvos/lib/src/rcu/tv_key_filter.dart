@@ -64,7 +64,7 @@ abstract final class TvKeyFilter {
   /// [test] is given null for a key this plugin did not announce, and a
   /// [TvKeyOrigin] whose `source` is null for one it announced under a name
   /// this version of the package does not know — the second still reports
-  /// [TvKeyOrigin.touchDerived], which is usually the question being asked.
+  /// [TvKeyOrigin.touchInFlight], which is usually the question being asked.
   ///
   /// The origin is read at the moment the key is delivered, which is why this
   /// has to be a wrapper and not a filtered stream: the entry it reads is

@@ -7,7 +7,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 /// One of the four directions focus can move on a TV.
 ///
 /// Named for the direction and not for what produced it. A swipe across the
-/// touch surface and a click of the clickpad biased off-centre produce the
+/// touch surface and a horizontally biased click of the clickpad produce the
 /// very same value here, and telling those two apart is
 /// [TvRemoteController.sourceOf]'s job rather than this type's — which is
 /// exactly what the old name, `SwipeDirection`, got wrong.

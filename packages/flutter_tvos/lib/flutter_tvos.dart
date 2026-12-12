@@ -8,7 +8,7 @@
 /// [TvRemoteController] listens on a platform channel the native plugin
 /// writes to, and opens that channel with an asynchronous `configure`
 /// handshake it retries; until native acknowledges one, nothing arrives. Call
-/// [TvRemoteController.init] once at startup, or let `runTvApp` do it.
+/// [TvRemoteController.init] once at startup, before `runApp`.
 ///
 /// ```dart
 /// import 'package:flutter_tvos/flutter_tvos.dart';

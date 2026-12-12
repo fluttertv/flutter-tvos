@@ -248,7 +248,7 @@ hand-rolling a detector, subscribe at the swipe-event level:
 
 ```dart
 TvRemoteController.instance.addSwipeListener((event) {
-  if (event.direction == SwipeDirection.right && event.isFast) {
+  if (event.direction == TvDirection.right && event.isFast) {
     seekVideo(seconds: 30);
   }
 });
@@ -303,8 +303,8 @@ if (TvRemoteController.instance.sourceOf(LogicalKeyboardKey.arrowRight) ==
 | `TvKeySource` | What it is | Which keys |
 | --- | --- | --- |
 | `swipe` | A swipe across the touch surface | the four arrows |
-| `click` | The touch surface pressed in | `enter`, or an arrow near the edge |
-| `press` | A physical button | `enter`, `goBack`, the arrows, `pageUp`/`pageDown`, `escape` from a keyboard, Menu or B on a game controller |
+| `click` | The touch surface pressed in | `enter`, or `arrowLeft`/`arrowRight` when biased off-centre |
+| `press` | A physical button | the outer ring's arrows, `pageUp`/`pageDown`, Play/Pause, and Menu — as `goBack` on a 3.50.2 engine or `escape` on an older one |
 | `media` | Not the remote: Siri, Control Centre, Now Playing | the transport keys |
 
 Deliberately not a closed set. These names arrive from the native plugin,
@@ -312,10 +312,15 @@ which ships inside the engine and is versioned separately from this package,
 so a newer engine can name a source this package has never heard of. Switch on
 them, by all means — just do not assume the list is complete.
 
-Two surprises in that table are worth saying out loud. A click near the edge of
-the pad arrives as an **arrow**, not as Select, which is exactly why a click
-and a swipe collide. And the clickpad press and the physical Select button are
-indistinguishable: both are `click`, both are `enter`.
+Two surprises in that table are worth saying out loud. A click can arrive as an
+**arrow** rather than as Select, which is exactly why a click and a swipe
+collide — but only ever as `arrowLeft` or `arrowRight`. The bias reads one
+number, the last horizontal position reported by the attached game
+controller's d-pad, and compares it against `dpadDeadZone`; there is no
+vertical equivalent, so a click never becomes `arrowUp` or `arrowDown`. With no
+controller attached that number stays zero and every click is `enter`. And the
+clickpad press and the physical Select button are indistinguishable: both are
+`click`, both are `enter`.
 
 `TvKeys` groups the keys by meaning — `TvKeys.directional`, `TvKeys.select`,
 `TvKeys.back`, `TvKeys.playToggle`, `TvKeys.transport`, `TvKeys.paging` — and
@@ -333,16 +338,16 @@ the source. `TvKeys.select` holds `enter` alone, because
 ```dart
 final origin = TvRemoteController.instance.originOf(event.logicalKey);
 origin?.source;        // TvKeySource.click
-origin?.touchDerived;  // true: a finger was on the surface when the key was made
+origin?.touchInFlight;  // true: a finger was on the surface when the key was made
 ```
 
-`touchDerived` answers what the source cannot. A press of the touch surface and
+`touchInFlight` answers what the source cannot. A press of the touch surface and
 a game controller's primary button arrive as the same key with the same source,
 and only one of them had a finger on a surface. It is three-valued: `null`
 means the plugin said nothing, or said something this version does not
 recognise — a future value reads as `null` rather than as the wrong one of the
 two. `originOf` also keeps answering under an engine newer than this package:
-the source reads `null` there while `touchDerived` still reports the finger.
+the source reads `null` there while `touchInFlight` still reports the finger.
 
 #### What produces no key at all
 
@@ -351,11 +356,15 @@ the source reads `null` there while `touchDerived` still reports the finger.
 - **A swipe that has not committed.** The native detector needs
   `continuousSwipeMoveThreshold` consecutive same-direction samples (default 3)
   before it emits an arrow, so a short drag produces raw touches and no key.
-- **Anything, while VoiceOver or Switch Control is running.** The plugin
-  synthesises no keys at all then, leaving the assistive technology's own
-  navigation alone, while raw touch events keep flowing. The engine's
-  `accessibleNavigation` flag is true for either of the two, so it is not a
-  VoiceOver check.
+- **A swipe, while VoiceOver or Switch Control is running.** The plugin stops
+  feeding the touch surface to its swipe detector then, leaving the assistive
+  technology's own navigation alone, while raw touch events keep flowing. The
+  engine's `accessibleNavigation` flag is true for either of the two, so it is
+  not a VoiceOver check. Note the scope: the gate sits on the *touch* path
+  only. The outer ring's arrows, the page buttons, Menu and the media commands
+  are physical buttons and still produce their keys while assistive navigation
+  runs, so an app that needs to stand aside completely has to suppress those
+  itself.
 
 #### Timing and lifecycle
 
@@ -371,13 +380,29 @@ down left behind still stands, so `sourceOf` answers for a `KeyRepeatEvent` as
 much as for the down. Reading does not consume it, so more than one handler may
 ask.
 
-A click reports no position: the touch phases carry coordinates, `click_s` and
-`click_e` do not. If you need to know where the pad was pressed, track the last
-`move` yourself.
+That rule has a consequence worth knowing, because it is the one case where
+`sourceOf` answers about an earlier action than the one the user just took. A
+key already held by one surface and then produced by another is a *repeat* as
+far as the framework is concerned, so nothing is announced and the first
+surface's source stands. Swipe to the right edge until the arrow starts
+repeating, keep your thumb there and press the pad in: the click lands on an
+`arrowRight` the swipe already holds, and `sourceOf` still answers `swipe`.
+`TvKeyFilter.ignoringSwipes` therefore filters that deliberate click. Read the
+record as "the source of the down that actually went out", not "what is
+producing this key now". If an app needs the stricter reading, bind the centre
+of the pad rather than the edge — a click away from the edge is `enter`, which
+no swipe holds.
+
+A click reports no position. `click_s` and `click_e` carry `x` and `y` like
+every other touch message, but always as `0.0` — the centre of the pad, not
+where it was pressed. If you need the press location, track the last `move`
+yourself.
 
 When the view controller goes away, the plugin releases every key it was
-holding and reports each release, so nothing is left looking pressed. It does
-not end the touch or the click: no `ended` phase and no `click_e` arrive for a
+holding and reports each release, so nothing is left looking pressed. A click
+in flight is closed properly too: its key's release is followed by a `click_e`,
+so the bracket an app opened on `click_s` is always closed. What does *not*
+arrive is the touch's own end — no `ended` and no `cancelled` phase for a
 gesture that was in flight. A raw listener holding gesture state of its own
 should reset it when the app is detached rather than wait for an end that is
 not coming.
@@ -400,7 +425,7 @@ particular source is how the accidental-touch bug comes back.
 
 Drive `debugAnnounceKeySource` rather than crafting a channel message: the wire
 format is internal to this package and free to change. `debugForgetKeySource`
-is the release, and `touchDerived:` sets the actuation if your branch reads it.
+is the release, and `touchInFlight:` sets the actuation if your branch reads it.
 
 ```dart
 testWidgets('a swiped arrow does not change channel', (tester) async {
