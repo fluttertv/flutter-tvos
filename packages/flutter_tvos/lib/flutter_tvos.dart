@@ -1,8 +1,14 @@
-/// Platform detection and utilities for Flutter apps on Apple TV (tvOS).
+/// Platform detection and remote-control input for Flutter apps on Apple TV
+/// (tvOS).
 ///
-/// This package provides synchronous runtime checks via dart:ffi to determine
-/// if the app is running on tvOS, along with device information and capability
-/// queries. All calls are zero-overhead — no async, no platform channels.
+/// [TvOSInfo]'s queries are synchronous `dart:ffi` calls into the engine —
+/// no channel, no `await`, nothing to initialise.
+///
+/// The remote-control half is not, and this file used to claim otherwise.
+/// [TvRemoteController] listens on a platform channel the native plugin
+/// writes to, and opens that channel with an asynchronous `configure`
+/// handshake it retries; until native acknowledges one, nothing arrives. Call
+/// [TvRemoteController.init] once at startup, or let `runTvApp` do it.
 ///
 /// ```dart
 /// import 'package:flutter_tvos/flutter_tvos.dart';
@@ -30,6 +36,9 @@ export 'src/rcu/tv_remote_controller.dart'
         TvRemoteTouchEvent,
         TvRemoteTouchListener,
         TvRemoteTouchPhase;
-export 'src/rcu/swipe_detector.dart' show SwipeDirection, SwipeEvent;
+export 'src/rcu/swipe_detector.dart' show SwipeEvent;
+export 'src/rcu/tv_direction.dart' show SwipeDirection, TvDirection;
+export 'src/rcu/tv_key_filter.dart' show TvKeyFilter;
+export 'src/rcu/tv_keys.dart' show TvKeys;
 export 'src/tvos_title_safe.dart'
     show TvOSRemoveTitleSafePadding, kTvOSTitleSafeInsets;

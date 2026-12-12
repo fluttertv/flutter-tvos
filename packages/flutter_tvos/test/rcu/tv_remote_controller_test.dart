@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_tvos/src/rcu/swipe_detector.dart';
 import 'package:flutter_tvos/src/rcu/tv_remote_channels.dart';
+import 'package:flutter_tvos/src/rcu/tv_direction.dart';
 import 'package:flutter_tvos/src/rcu/tv_remote_controller.dart';
 
 /// Injects a touch message onto the touches channel as if it came from native.
@@ -806,7 +807,7 @@ void main() {
       await _sendTouch({'type': 'move', 'x': 0.4, 'y': 0.0});
 
       expect(events.length, 1);
-      expect(events.single.direction, SwipeDirection.right);
+      expect(events.single.direction, TvDirection.right);
       expect(events.single.magnitude, closeTo(0.4, 1e-9));
       expect(events.single.isFast, isFalse);
     });
@@ -847,7 +848,7 @@ void main() {
       await _sendTouch({'type': 'move', 'x': 1.2, 'y': 0.0});
 
       expect(events.length, 3);
-      expect(events.every((e) => e.direction == SwipeDirection.right), isTrue);
+      expect(events.every((e) => e.direction == TvDirection.right), isTrue);
     });
 
     test('direction switch mid-touch', () async {
@@ -863,8 +864,8 @@ void main() {
       await _sendTouch({'type': 'move', 'x': 0.5, 'y': 0.5});
 
       expect(events.length, 2);
-      expect(events[0].direction, SwipeDirection.right);
-      expect(events[1].direction, SwipeDirection.down);
+      expect(events[0].direction, TvDirection.right);
+      expect(events[1].direction, TvDirection.down);
     });
 
     test('multiple listeners all receive same event', () async {
