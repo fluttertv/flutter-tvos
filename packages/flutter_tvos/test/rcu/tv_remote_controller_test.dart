@@ -350,9 +350,84 @@ void main() {
                 'budget exhaustion must surface via FlutterError.reportError');
         expect(errors.single.library, 'flutter_tvos');
         expect(errors.single.exception, isA<MissingPluginException>());
+        expect(errors.single.context.toString(),
+            contains('acknowledged none'),
+            reason: 'the dead input path is the consequence worth naming, not '
+                'the tuning that did not land');
       });
     });
 
+    test('a push superseded before any was acknowledged still reports', () {
+      fakeAsync((async) {
+        final errors = <FlutterErrorDetails>[];
+        final previousOnError = FlutterError.onError;
+        FlutterError.onError = errors.add;
+        addTearDown(() => FlutterError.onError = previousOnError);
+
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(TvRemoteChannels.button,
+                (MethodCall call) async {
+          throw MissingPluginException('never registers');
+        });
+
+        TvRemoteController.instance.debugInit();
+        // A few failed attempts, then a new config supersedes the push — an
+        // app reassigning `config` as it changes screen. The loop used to bail
+        // out silently here, and since each fresh push starts with a fresh
+        // budget, an app that reassigns every few hundred milliseconds has no
+        // loop that ever reaches the budget: the dead touchpad was never
+        // reported at all.
+        async.elapse(const Duration(milliseconds: 250));
+        expect(errors, isEmpty, reason: 'nothing has given up yet');
+
+        TvRemoteController.instance.config =
+            const TvRemoteConfig(dpadDeadZone: 0.5);
+        async.elapse(const Duration(milliseconds: 150));
+
+        expect(errors, hasLength(1));
+        expect(errors.single.library, 'flutter_tvos');
+        expect(errors.single.context.toString(), contains('superseded'));
+        expect(errors.single.context.toString(), contains('acknowledged none'));
+      });
+    });
+
+    test('a failure after a handshake landed is reported as the lesser thing',
+        () {
+      fakeAsync((async) {
+        final errors = <FlutterErrorDetails>[];
+        final previousOnError = FlutterError.onError;
+        FlutterError.onError = errors.add;
+        addTearDown(() => FlutterError.onError = previousOnError);
+
+        bool nativeReady = true;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(TvRemoteChannels.button,
+                (MethodCall call) async {
+          if (!nativeReady) {
+            throw MissingPluginException('went away');
+          }
+          return null;
+        });
+
+        TvRemoteController.instance.debugInit();
+        async.elapse(const Duration(milliseconds: 100));
+        expect(errors, isEmpty);
+
+        // The channel is open — the gate native keeps behind `configure` was
+        // opened by that first call and stays open. A later push failing is a
+        // real failure, and must still be reported, but calling the touchpad
+        // dead would be false.
+        nativeReady = false;
+        TvRemoteController.instance.config =
+            const TvRemoteConfig(dpadDeadZone: 0.5);
+        async.elapse(const Duration(seconds: 7));
+
+        expect(errors, hasLength(1));
+        expect(errors.single.context.toString(), contains('is live'));
+        expect(errors.single.context.toString(),
+            isNot(contains('acknowledged none')));
+      });
+    });
   });
 
   group('TvRemoteController platform guard', () {

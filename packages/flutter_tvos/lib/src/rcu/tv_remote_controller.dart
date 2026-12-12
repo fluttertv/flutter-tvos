@@ -323,6 +323,19 @@ class TvRemoteController {
   final _keyOrigins = <int, TvKeyOrigin>{};
   bool _initialized = false;
 
+  /// Whether native has ever acknowledged a `configure` call.
+  ///
+  /// The retry loop gives up when its generation is superseded, so without
+  /// this an app that reassigns [config] per screen supersedes each push in
+  /// turn and the failure is never reported — the case where reporting matters
+  /// most, because the gate native opens on `configure` has then never opened
+  /// at all.
+  bool _configEverAcknowledged = false;
+
+  /// Reported at most once: a permanently unreachable native side would
+  /// otherwise fill the log.
+  bool _configFailureReported = false;
+
   /// Bumped on every [_pushConfig] (and [debugReset]) so an in-flight retry
   /// loop from a superseded config can detect it is stale and bail out.
   int _configPushGeneration = 0;
@@ -351,6 +364,8 @@ class TvRemoteController {
     _keyOrigins.clear();
     _config = const TvRemoteConfig();
     _initialized = false;
+    _configEverAcknowledged = false;
+    _configFailureReported = false;
     // Invalidate any in-flight retry loop from a previous test.
     _configPushGeneration++;
   }
@@ -391,6 +406,21 @@ class TvRemoteController {
     StackTrace? lastStack;
     for (int attempt = 0; attempt < maxAttempts; attempt++) {
       if (generation != _configPushGeneration || !_initialized) {
+        // Superseded, or reset. The newer push carries this config too, so
+        // there is nothing left to retry — but if this loop had already hit
+        // the race and nothing has ever been acknowledged, the failure is
+        // this loop's to report. The newer push starts with a fresh budget
+        // and can be superseded in turn, so waiting for one of them to
+        // exhaust its budget can wait forever.
+        if (lastError != null && !_configEverAcknowledged) {
+          _reportConfigFailure(
+            error: lastError,
+            stack: lastStack,
+            handshakeDead: true,
+            detail: 'the push was superseded by a newer TvRemoteConfig after '
+                '$attempt attempts, and no earlier push was ever acknowledged',
+          );
+        }
         return;
       }
       try {
@@ -398,6 +428,9 @@ class TvRemoteController {
           TvRemoteProtocol.methodConfigure,
           _config.toMap(),
         );
+        // Native opens its touches channel on this call, and that is what the
+        // failure report below is really about.
+        _configEverAcknowledged = true;
         return;
       } on MissingPluginException catch (error, stack) {
         // The handshake race this loop exists for: native
@@ -416,23 +449,58 @@ class TvRemoteController {
         await Future<void>.delayed(retryDelay);
       }
     }
-    // Budget exhausted and the push is still current — the touchpad will run on
-    // native default tuning and never receive our overrides. Surface it instead
-    // of giving up silently (the rest of this class reports via reportError).
-    if (generation == _configPushGeneration && _initialized) {
-      FlutterError.reportError(FlutterErrorDetails(
-        exception: lastError ??
-            StateError('TV remote configure handshake was never acknowledged'),
-        stack: lastStack,
-        library: 'flutter_tvos',
-        context: ErrorDescription(
-          'while configuring the TV remote touchpad: the native `configure` '
-          'handshake was not acknowledged after $maxAttempts attempts '
-          '${retryDelay.inMilliseconds} ms apart. The touchpad will use native '
-          'default tuning; custom TvRemoteConfig values were not applied.',
-        ),
-      ));
+    _reportConfigFailure(
+      error: lastError,
+      stack: lastStack,
+      handshakeDead: !_configEverAcknowledged,
+      detail: 'it was not acknowledged after $maxAttempts attempts '
+          '${retryDelay.inMilliseconds} ms apart',
+    );
+  }
+
+  /// Surface a `configure` call that was never acknowledged.
+  ///
+  /// Two different failures, told apart by [handshakeDead]: one where native
+  /// has never acknowledged anything, which leaves the whole input path dead,
+  /// and one where it has, which only means these values did not reach it.
+  /// The first used to be reported in the words of the second, reading as a
+  /// missed optimisation rather than a dead touchpad.
+  ///
+  /// Reported at most once per controller — a permanently unreachable native
+  /// side would otherwise fill the log, and the first report says everything
+  /// the tenth would.
+  void _reportConfigFailure({
+    required Object? error,
+    required StackTrace? stack,
+    required String detail,
+    required bool handshakeDead,
+  }) {
+    if (_configFailureReported || !_initialized) {
+      return;
     }
+    _configFailureReported = true;
+    FlutterError.reportError(FlutterErrorDetails(
+      exception: error ??
+          StateError('TV remote configure handshake was never acknowledged'),
+      stack: stack,
+      library: 'flutter_tvos',
+      context: ErrorDescription(
+        handshakeDead
+            ? 'while configuring the TV remote touchpad: $detail. Native opens '
+                'its touches channel only on a `configure` it has '
+                'acknowledged, and it has acknowledged none — so no touch '
+                'events, no swipe events, no click brackets and no key-source '
+                'announcements reach Dart. TvRemoteController.sourceOf answers '
+                'null for every key, addRawListener never fires, and custom '
+                'TvRemoteConfig values are not applied either, which is the '
+                'lesser half of it.'
+            : 'while configuring the TV remote touchpad: $detail. An earlier '
+                'configure was acknowledged, so the touchpad is live and '
+                'running on the tuning it already has — these '
+                'TvRemoteConfig values are the only thing that did not reach '
+                'it.',
+      ),
+    ));
   }
 
   /// Register a listener that receives every raw touchpad event.
