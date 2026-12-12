@@ -270,38 +270,128 @@ arrow key, so the key event alone cannot tell them apart. That matters wherever
 a light, accidental touch must not do what a deliberate click does — not
 changing channel during live TV is the case this was built for.
 
-`sourceOf` answers for a key while it is held:
+The shortest fix is to wrap the handler you already have, so the arrows you
+want to ignore never reach it:
 
 ```dart
 Focus(
-  onKeyEvent: (node, event) {
-    if (event is KeyUpEvent) {
-      return KeyEventResult.ignored;
-    }
-    if (TvRemoteController.instance.sourceOf(event.logicalKey) ==
-        TvKeySource.swipe) {
-      return KeyEventResult.ignored; // a brush of the touchpad: leave it alone
-    }
+  onKeyEvent: TvKeyFilter.ignoringSwipes((node, event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
     return changeChannel(event.logicalKey);
-  },
+  }),
   child: player,
 )
 ```
 
-`TvKeySource` has four values: `swipe`, `click` (the touch surface pressed in),
-`press` (a physical button — the outer ring, Menu, Play/Pause) and `media`
-(not the remote at all: Siri, Control Centre, the Now Playing controls).
+`TvKeyFilter` adds no widget and no `FocusNode`, and does not consume what it
+filters: a filtered key returns `KeyEventResult.ignored`, carries on through
+the rest of the chain, and still moves focus. The swipe should still move the
+selection — it just should not change the channel.
 
-The answer stands for a `KeyRepeatEvent` as much as for the down that started
-it, and reading does not consume it, so more than one handler may ask.
+With `Shortcuts` and `Actions` there is nothing to wrap. Ask directly, at the
+top of the action:
 
-`null` means **cannot say** — not "not a swipe":
+```dart
+if (TvRemoteController.instance.sourceOf(LogicalKeyboardKey.arrowRight) ==
+    TvKeySource.swipe) {
+  return null; // a brush of the touchpad: leave it alone
+}
+```
 
-- an external Bluetooth keyboard's arrow never passes through the remote
-  plugin, so nothing announces it;
-- a source named by a newer engine than this version of the package knows is
-  reported as nothing, rather than as something it might not be;
-- the key is no longer held.
+#### The sources
+
+| `TvKeySource` | What it is | Which keys |
+| --- | --- | --- |
+| `swipe` | A swipe across the touch surface | the four arrows |
+| `click` | The touch surface pressed in | `enter`, or an arrow near the edge |
+| `press` | A physical button | `enter`, `goBack`, the arrows, `pageUp`/`pageDown`, `escape` from a keyboard, Menu or B on a game controller |
+| `media` | Not the remote: Siri, Control Centre, Now Playing | the transport keys |
+
+Deliberately not a closed set. These names arrive from the native plugin,
+which ships inside the engine and is versioned separately from this package,
+so a newer engine can name a source this package has never heard of. Switch on
+them, by all means — just do not assume the list is complete.
+
+Two surprises in that table are worth saying out loud. A click near the edge of
+the pad arrives as an **arrow**, not as Select, which is exactly why a click
+and a swipe collide. And the clickpad press and the physical Select button are
+indistinguishable: both are `click`, both are `enter`.
+
+`TvKeys` groups the keys by meaning — `TvKeys.directional`, `TvKeys.select`,
+`TvKeys.back`, `TvKeys.playToggle`, `TvKeys.transport`, `TvKeys.paging` — and
+membership is necessary, not sufficient. An arrow is in `TvKeys.directional`
+whether it was swiped or clicked, so the group has to be read together with
+the source. `TvKeys.select` holds `enter` alone, because
+`LogicalKeyboardKey.select` never arrives; `TvKeys.playToggle` holds
+`mediaPlayPause` alone, because "Siri, pause" arrives as the directional
+`mediaPause` and an app treating that as a toggle would start playback.
+
+#### Was a finger on the remote?
+
+`originOf` answers both halves at once:
+
+```dart
+final origin = TvRemoteController.instance.originOf(event.logicalKey);
+origin?.source;        // TvKeySource.click
+origin?.touchDerived;  // true: a finger was on the surface when the key was made
+```
+
+`touchDerived` answers what the source cannot. A press of the touch surface and
+a game controller's primary button arrive as the same key with the same source,
+and only one of them had a finger on a surface. It is three-valued: `null`
+means the plugin said nothing, or said something this version does not
+recognise — a future value reads as `null` rather than as the wrong one of the
+two. `originOf` also keeps answering under an engine newer than this package:
+the source reads `null` there while `touchDerived` still reports the finger.
+
+#### What produces no key at all
+
+- **A tap.** Touching and lifting without moving produces no key. Raw touch
+  events arrive, and nothing else does.
+- **A swipe that has not committed.** The native detector needs
+  `continuousSwipeMoveThreshold` consecutive same-direction samples (default 3)
+  before it emits an arrow, so a short drag produces raw touches and no key.
+- **Anything, while VoiceOver or Switch Control is running.** The plugin
+  synthesises no keys at all then, leaving the assistive technology's own
+  navigation alone, while raw touch events keep flowing. The engine's
+  `accessibleNavigation` flag is true for either of the two, so it is not a
+  VoiceOver check.
+
+#### Timing and lifecycle
+
+The source is announced immediately *before* its key on the way down, because
+afterwards it would be useless — `Focus.onKeyEvent` has already run — and
+immediately *after* its key on the way up, so a `KeyUpEvent` handler can still
+read it. The `click_s` touch phase is the other way round: it is sent after its
+key, as the opening bracket of the press rather than as provenance.
+
+A click never auto-repeats while held. A held swipe and a held arrow on the
+outer ring both do, and a repeat announces nothing — the entry the original
+down left behind still stands, so `sourceOf` answers for a `KeyRepeatEvent` as
+much as for the down. Reading does not consume it, so more than one handler may
+ask.
+
+A click reports no position: the touch phases carry coordinates, `click_s` and
+`click_e` do not. If you need to know where the pad was pressed, track the last
+`move` yourself.
+
+When the view controller goes away, the plugin releases every key it was
+holding and reports each release, so nothing is left looking pressed. It does
+not end the touch or the click: no `ended` phase and no `click_e` arrive for a
+gesture that was in flight. A raw listener holding gesture state of its own
+should reset it when the app is detached rather than wait for an end that is
+not coming.
+
+#### `null` means cannot say
+
+Not "not a swipe":
+
+- the key is no longer held;
+- nothing announced it, because this plugin announces only the keys it
+  synthesises itself. Which keys a hardware keyboard produces on tvOS is not
+  something this package has measured, so do not rely on it either way;
+- the native `configure` handshake has not been acknowledged yet, or never was
+  — until it is, the plugin's channel stays shut and nothing arrives at all.
 
 Decide deliberately what a screen does with `null`. Treating it as one
 particular source is how the accidental-touch bug comes back.
@@ -309,7 +399,8 @@ particular source is how the accidental-touch bug comes back.
 #### Testing it in your app
 
 Drive `debugAnnounceKeySource` rather than crafting a channel message: the wire
-format is internal to this package and free to change.
+format is internal to this package and free to change. `debugForgetKeySource`
+is the release, and `touchDerived:` sets the actuation if your branch reads it.
 
 ```dart
 testWidgets('a swiped arrow does not change channel', (tester) async {

@@ -113,6 +113,11 @@ enum TvRemoteTouchPhase {
   move,
 
   /// Finger lifted normally.
+  ///
+  /// Not guaranteed to arrive. When the view controller goes away mid-gesture
+  /// the plugin releases the keys it was holding but ends no touch, so a
+  /// listener keeping state of its own should reset it on detach rather than
+  /// wait for an end that is not coming.
   ended,
 
   /// Gesture cancelled by the system.
@@ -122,9 +127,20 @@ enum TvRemoteTouchPhase {
   loc,
 
   /// Physical click of the Siri Remote (touchpad pressed in).
+  ///
+  /// Carries no position: `x` and `y` are zero. Track the last [move] if you
+  /// need to know where the pad was pressed.
+  ///
+  /// Sent *after* the key it brackets, which is the opposite order from the
+  /// provenance announcement — this is the opening bracket of a press, and a
+  /// hold is timed from it, so it follows the key rather than preceding it.
+  /// Like [ended], it is not guaranteed a closing [clickEnd]: a detach
+  /// mid-click releases the key without sending one.
   clickStart,
 
   /// Physical click released.
+  ///
+  /// Carries no position, as [clickStart] does not.
   clickEnd,
 }
 
@@ -152,27 +168,46 @@ final class TvKeySource {
   /// A swipe across the touch surface. Reported when auto-repeat engages,
   /// which takes [TvRemoteConfig.continuousSwipeMoveThreshold] consecutive
   /// moves in the same direction.
-  static const TvKeySource swipe = TvKeySource._(TvRemoteProtocol.keySourceSwipe);
+  static const TvKeySource swipe =
+      TvKeySource._(TvRemoteProtocol.keySourceSwipe);
 
   /// A click of the touch surface, pressed in.
   ///
+  /// Usually `enter` — but a click near the edge of the pad arrives as an
+  /// **arrow** rather than as Select, which is exactly why a click and a swipe
+  /// collide. The clickpad press and the physical Select button are
+  /// indistinguishable: both are this source, both are `enter`.
+  ///
   /// A game controller's primary button arrives as the same press and so reads
   /// as a click too. [TvKeyOrigin.touchDerived] is what separates them.
-  static const TvKeySource click = TvKeySource._(TvRemoteProtocol.keySourceClick);
+  static const TvKeySource click =
+      TvKeySource._(TvRemoteProtocol.keySourceClick);
 
-  /// A physical button: the outer ring, Menu, or Play/Pause.
-  static const TvKeySource press = TvKeySource._(TvRemoteProtocol.keySourcePress);
+  /// A physical button rather than a surface.
+  ///
+  /// The outer ring's arrows, the page buttons, Play/Pause, and Menu — which
+  /// arrives as `goBack`, Android TV's Back, not as Escape. A hardware
+  /// keyboard's Escape and a game controller's Menu or B button reach the app
+  /// through this plugin's own button path and so carry this source as well.
+  static const TvKeySource press =
+      TvKeySource._(TvRemoteProtocol.keySourcePress);
 
   /// Not the remote at all — Siri, Control Centre or the Now Playing
   /// controls, which arrive natively as `MPRemoteCommand`.
-  static const TvKeySource media = TvKeySource._(TvRemoteProtocol.keySourceMedia);
+  static const TvKeySource media =
+      TvKeySource._(TvRemoteProtocol.keySourceMedia);
 
   /// Every source this version of the package knows.
   ///
   /// Not every source there is: a newer engine can name one that is not here,
   /// and [TvRemoteController.sourceOf] answers null for it. See
   /// [TvKeyOrigin.source].
-  static const List<TvKeySource> values = <TvKeySource>[swipe, click, press, media];
+  static const List<TvKeySource> values = <TvKeySource>[
+    swipe,
+    click,
+    press,
+    media
+  ];
 
   /// The name this source travels under, which is also what it prints as.
   final String name;
@@ -265,15 +300,30 @@ typedef SwipeListener = void Function(SwipeEvent event);
 /// The native plugin owns all keyboard-event generation: arrow/page
 /// button presses, continuous-swipe auto-repeat, and the Select-click
 /// directional bias are emitted directly to `flutter/keyevent`. This
-/// controller only:
+/// controller:
 ///
-///   - ships tuning values ([TvRemoteConfig]) to native;
-///   - fan-outs raw touchpad events to [addRawListener] consumers
-///     (video scrubbers, custom swipe zones).
+///   - ships tuning values ([TvRemoteConfig]) to native, and reports it when
+///     native never acknowledges them;
+///   - fans out raw touchpad events to [addRawListener] consumers
+///     (video scrubbers, custom swipe zones);
+///   - aggregates those into swipes for [addSwipeListener];
+///   - records where each synthesised key came from, for [sourceOf] and
+///     [originOf].
+///
+/// Three gestures produce no key at all, which is worth knowing before
+/// building on key events alone. A tap — touch and lift without moving —
+/// produces none. A drag shorter than
+/// [TvRemoteConfig.continuousSwipeMoveThreshold] consecutive samples produces
+/// none, because the native detector has not committed to a direction yet. And
+/// while VoiceOver or Switch Control is running the plugin synthesises none at
+/// all, leaving the assistive technology's own navigation alone. Raw touch
+/// events keep flowing in all three cases.
 ///
 /// Initialize once at app startup with `TvRemoteController.instance.init()`
-/// before registering listeners or relying on remote input. This keeps
-/// initialization order explicit and easy to debug.
+/// before registering listeners or relying on remote input. Nothing arrives
+/// until the native side acknowledges the `configure` call that [init] sends:
+/// that handshake is what opens the plugin's channel, and a failure to
+/// complete it is reported through `FlutterError.reportError`.
 class TvRemoteController {
   TvRemoteController._();
 
@@ -550,10 +600,18 @@ class TvRemoteController {
   /// a repeat, and the entry the original down left behind still stands.
   /// Reading does not consume it, so two handlers may ask about the same key.
   ///
-  /// Null means "cannot say", not "not a swipe". An external keyboard's arrow
-  /// never passed through this plugin, and a source named by a newer engine
-  /// than this package knows cannot honestly be reported as one it does know.
-  /// Decide what a screen does with that explicitly rather than treating it as
+  /// Null means "cannot say", not "not a swipe". Three ways to get it: the key
+  /// is no longer held; nothing announced it, because this plugin announces
+  /// only the keys it synthesises itself; or the native `configure` handshake
+  /// has not been acknowledged, which leaves the channel shut and every key
+  /// unannounced. Which keys a hardware keyboard produces on tvOS is not
+  /// something this package has measured, so do not rely on it either way.
+  ///
+  /// A source named by a newer engine than this package knows also reads as
+  /// null here, since reporting it as one of the names above would be a lie —
+  /// but [originOf] is not null in that case and still reports the actuation.
+  ///
+  /// Decide what a screen does with null explicitly rather than treating it as
   /// any particular source.
   TvKeySource? sourceOf(LogicalKeyboardKey key) => originOf(key)?.source;
 
@@ -717,7 +775,8 @@ class TvRemoteController {
       // that half still answers. Recording null also clears any stale source
       // left by an earlier down, which is the half that must not persist.
       source: TvKeySource._fromWire(message[TvRemoteProtocol.fieldSource]),
-      touchDerived: _touchDerivedFromWire(message[TvRemoteProtocol.fieldActuation]),
+      touchDerived:
+          _touchDerivedFromWire(message[TvRemoteProtocol.fieldActuation]),
     );
   }
 

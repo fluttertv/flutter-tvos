@@ -351,8 +351,7 @@ void main() {
                 'budget exhaustion must surface via FlutterError.reportError');
         expect(errors.single.library, 'flutter_tvos');
         expect(errors.single.exception, isA<MissingPluginException>());
-        expect(errors.single.context.toString(),
-            contains('acknowledged none'),
+        expect(errors.single.context.toString(), contains('acknowledged none'),
             reason: 'the dead input path is the consequence worth naming, not '
                 'the tuning that did not land');
       });
@@ -1193,8 +1192,8 @@ void main() {
       controller.debugAnnounceKeySource(LogicalKeyboardKey.arrowUp, null,
           touchDerived: true);
       expect(controller.sourceOf(LogicalKeyboardKey.arrowUp), isNull);
-      expect(controller.originOf(LogicalKeyboardKey.arrowUp)?.touchDerived,
-          isTrue,
+      expect(
+          controller.originOf(LogicalKeyboardKey.arrowUp)?.touchDerived, isTrue,
           reason: 'a nameless source is not a missing origin');
     });
 
