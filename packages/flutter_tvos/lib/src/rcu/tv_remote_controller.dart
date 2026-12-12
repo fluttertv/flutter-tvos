@@ -173,22 +173,31 @@ final class TvKeySource {
 
   /// A click of the touch surface, pressed in.
   ///
-  /// Usually `enter` — but a click near the edge of the pad arrives as an
-  /// **arrow** rather than as Select, which is exactly why a click and a swipe
-  /// collide. The clickpad press and the physical Select button are
-  /// indistinguishable: both are this source, both are `enter`.
+  /// Usually `enter` — but a click biased off-centre arrives as an **arrow**
+  /// rather than as Select, which is exactly why a click and a swipe collide.
+  /// Horizontally only: the bias compares the attached game controller d-pad's
+  /// last horizontal position against [TvRemoteConfig.dpadDeadZone], and has
+  /// no vertical equivalent, so a click is never `arrowUp` or `arrowDown`.
+  ///
+  /// The clickpad press and the physical Select button are indistinguishable:
+  /// both are this source, both are `enter`. [TvKeyOrigin.touchInFlight] is
+  /// the only thing that separates them.
   ///
   /// A game controller's primary button arrives as the same press and so reads
-  /// as a click too. [TvKeyOrigin.touchDerived] is what separates them.
+  /// as a click too. [TvKeyOrigin.touchInFlight] is what separates them.
   static const TvKeySource click =
       TvKeySource._(TvRemoteProtocol.keySourceClick);
 
   /// A physical button rather than a surface.
   ///
-  /// The outer ring's arrows, the page buttons, Play/Pause, and Menu — which
-  /// arrives as `goBack`, Android TV's Back, not as Escape. A hardware
-  /// keyboard's Escape and a game controller's Menu or B button reach the app
-  /// through this plugin's own button path and so carry this source as well.
+  /// The outer ring's arrows, the page buttons, Play/Pause, and Menu. A game
+  /// controller's Menu or B button arrives as `UIPressTypeMenu` too and so
+  /// carries this source as well.
+  ///
+  /// Not a hardware keyboard. A keyboard's keys reach the framework through
+  /// the engine's own keyboard path, never through this plugin, so they carry
+  /// no source at all and [TvRemoteController.sourceOf] answers null for
+  /// them.
   static const TvKeySource press =
       TvKeySource._(TvRemoteProtocol.keySourcePress);
 
@@ -250,13 +259,13 @@ final class TvKeySource {
 final class TvKeyOrigin {
   /// Both halves of what native reported. Either may be null, and they mean
   /// different things when they are — see each.
-  const TvKeyOrigin({required this.source, required this.touchDerived});
+  const TvKeyOrigin({required this.source, required this.touchInFlight});
 
   /// Where the key came from, or null when native named a source this version
   /// of the package does not know.
   ///
   /// Null here does not mean "no source": it means this package cannot name
-  /// it. [touchDerived] is still answerable in that case, which is the point
+  /// it. [touchInFlight] is still answerable in that case, which is the point
   /// of having both — an app can still tell a finger from a button under an
   /// engine newer than itself.
   final TvKeySource? source;
@@ -268,22 +277,38 @@ final class TvKeyOrigin {
   /// This is the only thing that separates a press of the touch surface from a
   /// game controller's primary button: both arrive as the same key with
   /// [TvKeySource.click], and only the first has a finger on a surface.
-  /// [TvKeySource.press] and [TvKeySource.media] are false by construction,
-  /// [TvKeySource.swipe] true by construction.
-  final bool? touchDerived;
+  ///
+  /// It is a snapshot of the surface, not a claim about the source. Native
+  /// reads one flag — "is a finger on the pad right now" — and reports it for
+  /// every key whatever produced it. So it does **not** follow from the
+  /// source, in either direction:
+  ///
+  ///  * a [TvKeySource.press] or [TvKeySource.media] key can be true. Pressing
+  ///    the outer ring, Play/Pause or Menu with a thumb resting on the
+  ///    clickpad — the ordinary way to hold a Siri Remote — reports a touch in
+  ///    flight, because there is one.
+  ///  * a [TvKeySource.swipe] key can be false, if the touch that started the
+  ///    gesture was never seen: a view attached mid-drag receives the moves
+  ///    without the `started` that sets the flag.
+  ///
+  /// Read it as "a finger was on the pad when this key was minted", which is
+  /// all native measures. For a clickpad click that is the same question as
+  /// "did this come off the surface", which is where the field earns its
+  /// place.
+  final bool? touchInFlight;
 
   @override
   bool operator ==(Object other) =>
       other is TvKeyOrigin &&
       other.source == source &&
-      other.touchDerived == touchDerived;
+      other.touchInFlight == touchInFlight;
 
   @override
-  int get hashCode => Object.hash(source, touchDerived);
+  int get hashCode => Object.hash(source, touchInFlight);
 
   @override
   String toString() =>
-      'TvKeyOrigin(source: $source, touchDerived: $touchDerived)';
+      'TvKeyOrigin(source: $source, touchInFlight: $touchInFlight)';
 }
 
 /// Signature for raw touch event listeners.
@@ -315,8 +340,10 @@ typedef SwipeListener = void Function(SwipeEvent event);
 /// produces none. A drag shorter than
 /// [TvRemoteConfig.continuousSwipeMoveThreshold] consecutive samples produces
 /// none, because the native detector has not committed to a direction yet. And
-/// while VoiceOver or Switch Control is running the plugin synthesises none at
-/// all, leaving the assistive technology's own navigation alone. Raw touch
+/// while VoiceOver or Switch Control is running the plugin stops feeding the
+/// touch surface to its detector at all, leaving the assistive technology's
+/// own navigation alone — though only the touch path is gated, so the outer
+/// ring, Menu and the media commands still produce their keys. Raw touch
 /// events keep flowing in all three cases.
 ///
 /// Initialize once at app startup with `TvRemoteController.instance.init()`
@@ -384,7 +411,27 @@ class TvRemoteController {
 
   /// Reported at most once: a permanently unreachable native side would
   /// otherwise fill the log.
+  ///
+  /// One latch and not one per severity. [_configEverAcknowledged] only ever
+  /// goes from false to true, so a report of the lesser kind — a push that
+  /// failed after the channel had already opened — cannot precede a dead
+  /// handshake and so cannot consume its report.
   bool _configFailureReported = false;
+
+  /// Failed `configure` attempts since the last acknowledgement, counted
+  /// across pushes rather than per loop.
+  ///
+  /// A loop that is superseded cannot report — it has no way to know whether
+  /// the newer push is about to land — so without a count that outlives it,
+  /// an app reassigning [config] per screen supersedes every push in turn and
+  /// nothing ever reaches the budget that does the reporting.
+  int _unacknowledgedConfigAttempts = 0;
+  Object? _lastConfigError;
+  StackTrace? _lastConfigStack;
+
+  /// Reported at most once: a stream of unreadable announcements says the
+  /// same thing every time.
+  bool _malformedAnnouncementReported = false;
 
   /// Bumped on every [_pushConfig] (and [debugReset]) so an in-flight retry
   /// loop from a superseded config can detect it is stale and bail out.
@@ -416,6 +463,10 @@ class TvRemoteController {
     _initialized = false;
     _configEverAcknowledged = false;
     _configFailureReported = false;
+    _unacknowledgedConfigAttempts = 0;
+    _lastConfigError = null;
+    _lastConfigStack = null;
+    _malformedAnnouncementReported = false;
     // Invalidate any in-flight retry loop from a previous test.
     _configPushGeneration++;
   }
@@ -452,25 +503,35 @@ class TvRemoteController {
   Future<void> _pushConfigWithRetry(int generation) async {
     const Duration retryDelay = Duration(milliseconds: 100);
     const int maxAttempts = 50;
-    Object? lastError;
-    StackTrace? lastStack;
     for (int attempt = 0; attempt < maxAttempts; attempt++) {
       if (generation != _configPushGeneration || !_initialized) {
-        // Superseded, or reset. The newer push carries this config too, so
-        // there is nothing left to retry — but if this loop had already hit
-        // the race and nothing has ever been acknowledged, the failure is
-        // this loop's to report. The newer push starts with a fresh budget
-        // and can be superseded in turn, so waiting for one of them to
-        // exhaust its budget can wait forever.
-        if (lastError != null && !_configEverAcknowledged) {
-          _reportConfigFailure(
-            error: lastError,
-            stack: lastStack,
-            handshakeDead: true,
-            detail: 'the push was superseded by a newer TvRemoteConfig after '
-                '$attempt attempts, and no earlier push was ever acknowledged',
-          );
-        }
+        // Superseded, or reset. Nothing to retry and nothing to report: the
+        // newer push carries this config's values too, and it is the one in a
+        // position to say whether the handshake landed.
+        //
+        // Reporting from here — which this did — fired on an ordinary cold
+        // start. `init()` plus a `config` assignment in the same turn is two
+        // pushes; the first throws MissingPluginException once, which is the
+        // documented normal path, then sees itself superseded and declares the
+        // touchpad dead. The newer push would land 100 ms later. Worse, that
+        // report latched, so the handshake that really was dead got reported
+        // with the wrong diagnosis and the correct report was suppressed.
+        //
+        // The property that branch was added for — chained supersessions must
+        // not postpone the report forever — is kept by counting the failed
+        // attempts across pushes instead. See the check below.
+        return;
+      }
+      if (!_configEverAcknowledged &&
+          _unacknowledgedConfigAttempts >= maxAttempts) {
+        _reportConfigFailure(
+          error: _lastConfigError,
+          stack: _lastConfigStack,
+          handshakeDead: true,
+          detail: 'no `configure` was acknowledged in '
+              '$_unacknowledgedConfigAttempts attempts across every push so '
+              'far, ${retryDelay.inMilliseconds} ms apart',
+        );
         return;
       }
       try {
@@ -481,12 +542,14 @@ class TvRemoteController {
         // Native opens its touches channel on this call, and that is what the
         // failure report below is really about.
         _configEverAcknowledged = true;
+        _unacknowledgedConfigAttempts = 0;
+        _lastConfigError = null;
+        _lastConfigStack = null;
         return;
       } on MissingPluginException catch (error, stack) {
         // The handshake race this loop exists for: native
         // `FlutterTvRemotePlugin` hasn't registered its handler yet. Retry.
-        lastError = error;
-        lastStack = stack;
+        _rememberConfigError(error, stack);
         await Future<void>.delayed(retryDelay);
       } on PlatformException catch (error, stack) {
         // Native is reachable but rejected the call (e.g. handler registered
@@ -494,18 +557,23 @@ class TvRemoteController {
         // (e.g. a serialization bug in _config.toMap()) is deliberately NOT
         // caught — it propagates as an async error rather than being silently
         // retried 50× and dropped indistinguishably from the race.
-        lastError = error;
-        lastStack = stack;
+        _rememberConfigError(error, stack);
         await Future<void>.delayed(retryDelay);
       }
     }
     _reportConfigFailure(
-      error: lastError,
-      stack: lastStack,
+      error: _lastConfigError,
+      stack: _lastConfigStack,
       handshakeDead: !_configEverAcknowledged,
       detail: 'it was not acknowledged after $maxAttempts attempts '
           '${retryDelay.inMilliseconds} ms apart',
     );
+  }
+
+  void _rememberConfigError(Object error, StackTrace stack) {
+    _lastConfigError = error;
+    _lastConfigStack = stack;
+    _unacknowledgedConfigAttempts++;
   }
 
   /// Surface a `configure` call that was never acknowledged.
@@ -621,7 +689,7 @@ class TvRemoteController {
   /// [sourceOf] is the common half of this. Reach for this one when the source
   /// alone cannot answer: a press of the touch surface and a game
   /// controller's primary button are both [TvKeySource.click], and only
-  /// [TvKeyOrigin.touchDerived] separates them. It is also what still answers
+  /// [TvKeyOrigin.touchInFlight] separates them. It is also what still answers
   /// under an engine that names a source this package does not know, where
   /// [sourceOf] is null and the origin is not.
   TvKeyOrigin? originOf(LogicalKeyboardKey key) => _keyOrigins[key.keyId];
@@ -646,9 +714,9 @@ class TvRemoteController {
   /// ```
   @visibleForTesting
   void debugAnnounceKeySource(LogicalKeyboardKey key, TvKeySource? source,
-      {bool? touchDerived}) {
+      {bool? touchInFlight}) {
     _keyOrigins[key.keyId] =
-        TvKeyOrigin(source: source, touchDerived: touchDerived);
+        TvKeyOrigin(source: source, touchInFlight: touchInFlight);
   }
 
   /// Test-only: stand in for native and announce that [key] was released.
@@ -681,15 +749,26 @@ class TvRemoteController {
 
     final Object? rawX = message[TvRemoteProtocol.fieldX];
     final Object? rawY = message[TvRemoteProtocol.fieldY];
-    if (rawX is! num || rawY is! num) {
-      // Not defaulted to the centre of the pad, which is what `?? 0.0` did: a
-      // malformed `move` then read as a jump to (0, 0), and the swipe detector
-      // turned that jump into a SwipeEvent an app would act on. A position
-      // this package cannot read is one it has nothing true to say about.
+    final bool needsPosition = phase == TvRemoteTouchPhase.started ||
+        phase == TvRemoteTouchPhase.move ||
+        phase == TvRemoteTouchPhase.loc;
+    if (needsPosition && (rawX is! num || rawY is! num)) {
+      // Dropped only where the position is the payload. Defaulting it to 0.0,
+      // which is what `?? 0.0` did, made a malformed `move` read as a jump to
+      // the centre of the pad, and the swipe detector turned that jump into a
+      // SwipeEvent an app would act on.
       return null;
     }
-    final double x = rawX.toDouble();
-    final double y = rawY.toDouble();
+    // The terminating phases read no position — `ended` and `cancelled` call
+    // `onEnd()`, which takes no arguments, and the click brackets carry zeroes
+    // by protocol. Dropping one of those over an unreadable coordinate would
+    // leave the swipe detector active with a stale segment start, so the next
+    // move would be measured from the previous gesture. The engine half of
+    // this same change fixed exactly that shape of bug — a release has to be
+    // heard whether or not the surface can be measured — and this is the Dart
+    // side of the same rule.
+    final double x = rawX is num ? rawX.toDouble() : 0.0;
+    final double y = rawY is num ? rawY.toDouble() : 0.0;
 
     if (_rawListeners.isNotEmpty) {
       final event = TvRemoteTouchEvent(phase: phase, x: x, y: y);
@@ -745,6 +824,7 @@ class TvRemoteController {
   void _onKeyProvenance(Map<dynamic, dynamic> message) {
     final Object? logical = message[TvRemoteProtocol.fieldLogical];
     if (logical is! num || logical != logical.roundToDouble()) {
+      _reportMalformedAnnouncement(TvRemoteProtocol.fieldLogical, logical);
       // Nothing to key the entry on. Guessing which key was meant could
       // attribute this source to whatever happens to be held, so the whole
       // message goes: a malformed announcement must change nothing.
@@ -752,21 +832,44 @@ class TvRemoteController {
       // `num` and not `int`: these ids arrive through JSONMessageCodec, which
       // is free to hand back 4294968068.0 for a whole number, and did on some
       // runtimes. Reading only `int` dropped every announcement there and
-      // disabled the feature wholesale. Every id in this protocol is far below
-      // 2^53, so the conversion below loses nothing — the fractional check
-      // above is what makes that a fact rather than an assumption.
+      // disabled the feature wholesale.
+      //
+      // The check above establishes only that the value is whole, which is
+      // what `toInt()` needs in order not to truncate. It says nothing about
+      // magnitude: a whole double past 2^53 would pass it. That every id in
+      // this protocol is far below 2^53 rests on the encoding table, not on
+      // this check, and a value large enough to matter would be a protocol
+      // break rather than a rounding question.
       return;
     }
     final int keyId = logical.toInt();
     final Object? down = message[TvRemoteProtocol.fieldDown];
-    if (down == false) {
+    if (down != true) {
+      // Anything that is not `true` releases the key. Not "change nothing",
+      // which is what this said a few commits ago and got the cost asymmetry
+      // backwards. Dropping an entry for a key that is still held costs one
+      // wrong answer: `sourceOf` says "cannot say" once, and the next down
+      // re-announces. Keeping an entry for a key that was released costs
+      // every answer afterwards — `TvKeyFilter.ignoringSwipes` reads the
+      // stale `swipe` on every later press of that key, returns `ignored`
+      // every time, and the app's handler for it is dead for the life of the
+      // process. A screen that stops responding is worse than a guarantee
+      // that lapses.
       _keyOrigins.remove(keyId);
+      if (down != false) {
+        _reportMalformedAnnouncement(TvRemoteProtocol.fieldDown, down);
+      }
       return;
     }
-    if (down != true) {
-      // Neither a down nor an up. Treating it as an up — which is what
-      // `!= true` did — let a missing or numeric field silently drop the entry
-      // for a key that is still held, against the rule two lines up.
+    final Object? source = message[TvRemoteProtocol.fieldSource];
+    if (source != null && source is! String) {
+      // Malformed, which is not the same as unknown. An absent source is
+      // legitimate — the plugin has a deliberately unattributed path that
+      // announces the actuation under no name — but a source of the wrong
+      // type means the two ends disagree about the format, and overwriting a
+      // good entry on the strength of it would replace a source the app can
+      // read with one it cannot.
+      _reportMalformedAnnouncement(TvRemoteProtocol.fieldSource, source);
       return;
     }
     _keyOrigins[keyId] = TvKeyOrigin(
@@ -774,10 +877,39 @@ class TvRemoteController {
       // is still recorded: dropping it would take the actuation with it, and
       // that half still answers. Recording null also clears any stale source
       // left by an earlier down, which is the half that must not persist.
-      source: TvKeySource._fromWire(message[TvRemoteProtocol.fieldSource]),
-      touchDerived:
-          _touchDerivedFromWire(message[TvRemoteProtocol.fieldActuation]),
+      source: TvKeySource._fromWire(source),
+      touchInFlight:
+          _touchInFlightFromWire(message[TvRemoteProtocol.fieldActuation]),
     );
+  }
+
+  /// Say once per controller that a key announcement could not be read.
+  ///
+  /// One malformed message is nothing to report — it changes nothing and the
+  /// next one is fine. A *stream* of them is the whole feature failing: the
+  /// map stays empty, `sourceOf` answers null for every key, and
+  /// `TvKeyFilter` passes everything through, which by design looks exactly
+  /// like an app with no remote handling at all. Six months later the only
+  /// thing a debugger needs is the field and the type that arrived in it.
+  void _reportMalformedAnnouncement(String field, Object? value) {
+    if (_malformedAnnouncementReported) {
+      return;
+    }
+    _malformedAnnouncementReported = true;
+    FlutterError.reportError(FlutterErrorDetails(
+      exception: StateError('TV remote key announcement carries an unreadable '
+          '`$field`: ${value.runtimeType} ($value)'),
+      library: 'flutter_tvos',
+      context: ErrorDescription(
+        'while reading a key-provenance message from the native remote '
+        'plugin. Announcements that cannot be read are dropped, so '
+        'TvRemoteController.sourceOf and originOf answer null for every key '
+        'and TvKeyFilter stops filtering — which is indistinguishable from an '
+        'app that never asked. This normally means the engine\'s '
+        'FlutterTvRemotePlugin and this package disagree about the wire '
+        'format; check the engine version against this package\'s.',
+      ),
+    ));
   }
 
   void _dispatchSwipe(SwipeEvent event) {
@@ -805,7 +937,7 @@ class TvRemoteController {
 /// Three states, not two: null is "native said nothing, or said something
 /// this version does not recognise". A future value would read as null here
 /// rather than being forced into one of the two buckets it is not.
-bool? _touchDerivedFromWire(Object? actuation) {
+bool? _touchInFlightFromWire(Object? actuation) {
   switch (actuation) {
     case TvRemoteProtocol.actuationTouch:
       return true;

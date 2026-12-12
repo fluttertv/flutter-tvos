@@ -168,6 +168,30 @@ void main() {
       await _sendTouch({'type': 'started', 'x': 0.5, 'y': 0.5});
     });
 
+    test('an end with no readable position still ends the gesture', () async {
+      final controller = TvRemoteController.instance;
+      final swipes = <SwipeEvent>[];
+      controller.addSwipeListener(swipes.add);
+      controller.debugInit();
+
+      // The position guard must not reach the terminating phases. `onEnd()`
+      // takes no arguments, so dropping an `ended` over an unreadable
+      // coordinate protects a payload nothing reads — and leaves the detector
+      // active with the previous gesture's segment start, so the next `move`
+      // is measured from there and fires a swipe nobody made. The engine half
+      // of this change fixed the same shape of bug in the other direction: a
+      // release has to be heard whether or not the surface can be measured.
+      await _sendTouch({'type': 'started', 'x': -0.9, 'y': 0.0});
+      await _sendTouch({'type': 'move', 'x': -0.2, 'y': 0.0});
+      await _sendTouch({'type': 'ended'});
+      swipes.clear();
+
+      await _sendTouch({'type': 'move', 'x': 0.9, 'y': 0.0});
+      expect(swipes, isEmpty,
+          reason: 'a move with no gesture open must not be measured against '
+              'the last one');
+    });
+
     test('init after debugReset re-attaches handlers', () async {
       final events = <TvRemoteTouchEvent>[];
       final controller = TvRemoteController.instance;
@@ -371,23 +395,63 @@ void main() {
         });
 
         TvRemoteController.instance.debugInit();
-        // A few failed attempts, then a new config supersedes the push — an
-        // app reassigning `config` as it changes screen. The loop used to bail
-        // out silently here, and since each fresh push starts with a fresh
-        // budget, an app that reassigns every few hundred milliseconds has no
-        // loop that ever reaches the budget: the dead touchpad was never
-        // reported at all.
+        // Supersession itself reports nothing: the loop bailing out cannot
+        // know whether the newer push is about to land, and reporting here
+        // fired on an ordinary cold start. What must still hold is that
+        // chained supersessions cannot postpone the report forever — each
+        // fresh push starts a fresh *loop*, but the failed attempts are
+        // counted across all of them, so the budget is reached anyway.
         async.elapse(const Duration(milliseconds: 250));
         expect(errors, isEmpty, reason: 'nothing has given up yet');
 
         TvRemoteController.instance.config =
             const TvRemoteConfig(dpadDeadZone: 0.5);
         async.elapse(const Duration(milliseconds: 150));
+        expect(errors, isEmpty,
+            reason: 'the superseded loop stays quiet; the new one is trying');
+
+        // 50 attempts 100 ms apart, minus what the first push already spent.
+        async.elapse(const Duration(seconds: 6));
 
         expect(errors, hasLength(1));
         expect(errors.single.library, 'flutter_tvos');
-        expect(errors.single.context.toString(), contains('superseded'));
+        expect(errors.single.context.toString(), contains('across every push'));
         expect(errors.single.context.toString(), contains('acknowledged none'));
+      });
+    });
+
+    test('the ordinary cold-start race reports nothing', () {
+      fakeAsync((async) {
+        final errors = <FlutterErrorDetails>[];
+        final previousOnError = FlutterError.onError;
+        FlutterError.onError = errors.add;
+        addTearDown(() => FlutterError.onError = previousOnError);
+
+        // `init()` and a `config` assignment in the same turn is two pushes,
+        // and the first `configure` throwing MissingPluginException is the
+        // documented normal path. Reporting at supersession time turned that
+        // sequence into a fabricated "the touchpad is dead, no touch events
+        // reach Dart" sent to FlutterError.onError — i.e. to the app's crash
+        // reporter — at every launch, 100 ms before the handshake landed. It
+        // also latched, so the genuinely dead handshake could never report.
+        bool registered = false;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(TvRemoteChannels.button,
+                (MethodCall call) async {
+          if (!registered) {
+            throw MissingPluginException('not yet');
+          }
+          return null;
+        });
+
+        TvRemoteController.instance.debugInit();
+        TvRemoteController.instance.config =
+            const TvRemoteConfig(dpadDeadZone: 0.5);
+        async.elapse(const Duration(milliseconds: 50));
+        registered = true;
+        async.elapse(const Duration(seconds: 10));
+
+        expect(errors, isEmpty);
       });
     });
 
@@ -1190,10 +1254,10 @@ void main() {
       expect(controller.sourceOf(LogicalKeyboardKey.arrowUp), isNull);
 
       controller.debugAnnounceKeySource(LogicalKeyboardKey.arrowUp, null,
-          touchDerived: true);
+          touchInFlight: true);
       expect(controller.sourceOf(LogicalKeyboardKey.arrowUp), isNull);
       expect(
-          controller.originOf(LogicalKeyboardKey.arrowUp)?.touchDerived, isTrue,
+          controller.originOf(LogicalKeyboardKey.arrowUp)?.touchInFlight, isTrue,
           reason: 'a nameless source is not a missing origin');
     });
 
@@ -1274,26 +1338,76 @@ void main() {
           controller.sourceOf(LogicalKeyboardKey.arrowUp), TvKeySource.press);
     });
 
-    test('a down field that is neither true nor false changes nothing',
-        () async {
+    test('a source of the wrong type leaves a good entry alone', () async {
       final controller = TvRemoteController.instance;
+      final errors = <FlutterErrorDetails>[];
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = previousOnError);
       controller.debugInit();
 
-      await keyDown(LogicalKeyboardKey.arrowUp, 'click');
+      await keyDown(LogicalKeyboardKey.arrowUp, 'swipe');
 
-      // `!= true` treated all three of these as an up and dropped the entry
-      // for a key that is still held — the opposite of the rule a malformed
-      // announcement is supposed to follow.
+      // Malformed is not the same as unknown, and the two must not share a
+      // path. An unknown *name* has to overwrite — that is a newer engine
+      // naming a source this version cannot read, and the stale one would be
+      // wrong. A value that is not a string at all is the wire disagreeing,
+      // and acting on it would replace a source the app can read with one it
+      // cannot.
+      await _sendTouch({
+        'type': 'key',
+        'logical': LogicalKeyboardKey.arrowUp.keyId,
+        'down': true,
+        'source': <String>[],
+      });
+      expect(
+          controller.sourceOf(LogicalKeyboardKey.arrowUp), TvKeySource.swipe);
+      expect(errors, hasLength(1));
+      expect(errors.single.exception.toString(), contains('`source`'));
+
+      // The unknown-name half, for contrast: it does overwrite.
+      await _sendTouch({
+        'type': 'key',
+        'logical': LogicalKeyboardKey.arrowUp.keyId,
+        'down': true,
+        'source': 'dictation',
+      });
+      expect(controller.sourceOf(LogicalKeyboardKey.arrowUp), isNull);
+    });
+
+    test('a down field that is neither true nor false releases the key',
+        () async {
+      final controller = TvRemoteController.instance;
+      final errors = <FlutterErrorDetails>[];
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = previousOnError);
+      controller.debugInit();
+
+      // Deliberately the less conservative of the two directions, because the
+      // costs are not symmetric. Keeping the entry — "a malformed message
+      // changes nothing", which this asserted for one commit — leaves a
+      // released key reading `click` for the life of the process, and
+      // TvKeyFilter then answers from it on every later press of that key. A
+      // dropped entry costs one "cannot say".
       for (final Object? malformed in <Object?>[null, 0, 'false']) {
+        await keyDown(LogicalKeyboardKey.arrowUp, 'click');
+        expect(
+            controller.sourceOf(LogicalKeyboardKey.arrowUp), TvKeySource.click);
+
         await _sendTouch({
           'type': 'key',
           'logical': LogicalKeyboardKey.arrowUp.keyId,
           'down': malformed,
         });
-        expect(
-            controller.sourceOf(LogicalKeyboardKey.arrowUp), TvKeySource.click,
+        expect(controller.sourceOf(LogicalKeyboardKey.arrowUp), isNull,
             reason: 'down: $malformed');
       }
+
+      // And it is reported, once, because a stream of these is the feature
+      // silently off rather than one odd message.
+      expect(errors, hasLength(1));
+      expect(errors.single.exception.toString(), contains('`down`'));
 
       // An honest false still releases it.
       await keyUp(LogicalKeyboardKey.arrowUp);
@@ -1315,7 +1429,7 @@ void main() {
         'actuation': 'touch',
       });
       expect(controller.originOf(LogicalKeyboardKey.select),
-          const TvKeyOrigin(source: TvKeySource.click, touchDerived: true));
+          const TvKeyOrigin(source: TvKeySource.click, touchInFlight: true));
 
       await keyUp(LogicalKeyboardKey.select);
       await _sendTouch({
@@ -1326,7 +1440,7 @@ void main() {
         'actuation': 'mechanical',
       });
       expect(controller.originOf(LogicalKeyboardKey.select),
-          const TvKeyOrigin(source: TvKeySource.click, touchDerived: false));
+          const TvKeyOrigin(source: TvKeySource.click, touchInFlight: false));
       expect(controller.sourceOf(LogicalKeyboardKey.select), TvKeySource.click,
           reason: 'the source is the same for both: that is the point');
     });
@@ -1346,7 +1460,7 @@ void main() {
           'source': 'press',
           'actuation': wire,
         });
-        expect(controller.originOf(LogicalKeyboardKey.arrowUp)?.touchDerived,
+        expect(controller.originOf(LogicalKeyboardKey.arrowUp)?.touchInFlight,
             isNull,
             reason: 'actuation: $wire');
         await keyUp(LogicalKeyboardKey.arrowUp);
@@ -1373,7 +1487,7 @@ void main() {
       expect(controller.sourceOf(LogicalKeyboardKey.arrowDown), isNull,
           reason: 'naming it a source this version knows would be a lie');
       expect(controller.originOf(LogicalKeyboardKey.arrowDown),
-          const TvKeyOrigin(source: null, touchDerived: false),
+          const TvKeyOrigin(source: null, touchInFlight: false),
           reason: 'and the stale click must not survive underneath it');
     });
 

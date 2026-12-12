@@ -60,7 +60,7 @@ void main() {
           (FocusNode n, KeyEvent e) => KeyEventResult.handled);
 
       expect(filtered(node, _down(LogicalKeyboardKey.arrowRight)),
-          isNot(KeyEventResult.handled));
+          KeyEventResult.ignored);
     });
 
     test('a clicked arrow reaches the handler and its result stands', () {
@@ -126,13 +126,13 @@ void main() {
       final controller = TvRemoteController.instance;
       controller.debugInit();
       controller.debugAnnounceKeySource(LogicalKeyboardKey.enter, null,
-          touchDerived: true);
+          touchInFlight: true);
 
       final List<TvKeyOrigin?> origins = <TvKeyOrigin?>[];
       final FocusOnKeyEventCallback filtered = TvKeyFilter.where(
         (TvKeyOrigin? origin) {
           origins.add(origin);
-          return origin?.touchDerived == false;
+          return origin?.touchInFlight == false;
         },
         (FocusNode n, KeyEvent e) => KeyEventResult.handled,
       );
@@ -140,7 +140,7 @@ void main() {
       expect(filtered(node, _down(LogicalKeyboardKey.enter)),
           KeyEventResult.ignored);
       expect(origins.single?.source, isNull);
-      expect(origins.single?.touchDerived, isTrue);
+      expect(origins.single?.touchInFlight, isTrue);
     });
 
     test('the origin is read when the key arrives, not when wrapped', () {
