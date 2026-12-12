@@ -140,10 +140,14 @@ All of the following is engine-side — it works with or without this package:
 The Menu button (Back on the second-generation Siri Remote) reaches
 Flutter in two steps:
 
-1. A key event on `flutter/keyevent`: `LogicalKeyboardKey.goBack` down,
-   then up. This is the logical key Flutter reports for Android's Back
-   key (key code 4), so a `goBack` handler written for Android TV also
-   matches Menu here.
+1. A key event on `flutter/keyevent`, down then up. **Which logical key
+   depends on the engine build:** `LogicalKeyboardKey.goBack` on Flutter
+   3.50.2 and later, and `LogicalKeyboardKey.escape` on every earlier
+   engine through 3.44.8. `goBack` is the key Flutter reports for
+   Android's Back key (key code 4), so a `goBack` handler written for
+   Android TV matches Menu on a current engine — but a handler naming
+   only `goBack` is dead on an older one. Bind `TvKeys.back`, which
+   holds both, rather than either constant.
 2. When the button is released, and only if nothing reported the key
    down or the key up as handled, the engine sends `popRoute` on
    `flutter/navigation`. Flutter turns that into `Navigator.maybePop`,
@@ -161,7 +165,7 @@ inside your widget:
 ```dart
 Focus(
   onKeyEvent: (node, event) {
-    if (event.logicalKey != LogicalKeyboardKey.goBack) {
+    if (!TvKeys.back.contains(event.logicalKey)) {
       return KeyEventResult.ignored;
     }
     if (event is KeyDownEvent) {
@@ -173,9 +177,25 @@ Focus(
 )
 ```
 
-A `Shortcuts` or `CallbackShortcuts` binding on
-`SingleActivator(LogicalKeyboardKey.goBack)` works as well: it handles
-the key down, which is enough. A screen that handles `goBack` owns the
+Naming one constant is the mistake that costs the most here. On an engine
+that sends the other key your handler never reports the press handled,
+step 2 runs, and on a root route — which the player screen is in most
+live-TV apps — Flutter calls `SystemNavigator.pop()`. The viewer presses
+Back expecting the guide and gets the tvOS Home screen.
+
+A `Shortcuts` or `CallbackShortcuts` binding works as well — it handles
+the key down, which is enough — but it needs one activator per key in
+`TvKeys.back`, for the same reason:
+
+```dart
+CallbackShortcuts(
+  bindings: <ShortcutActivator, VoidCallback>{
+    for (final LogicalKeyboardKey key in TvKeys.back)
+      SingleActivator(key): showPauseMenu,
+  },
+  child: gameView,
+)
+``` A screen that handles `goBack` owns the
 press: the engine sends no `popRoute` and nothing pops. On the app's
 top-level screen that means Menu no longer leaves the app. Apple's
 Human Interface Guidelines treat the Home screen as the parent of an
@@ -288,15 +308,37 @@ filters: a filtered key returns `KeyEventResult.ignored`, carries on through
 the rest of the chain, and still moves focus. The swipe should still move the
 selection — it just should not change the channel.
 
-With `Shortcuts` and `Actions` there is nothing to wrap. Ask directly, at the
-top of the action:
+With `Shortcuts` and `Actions` there is nothing to wrap, and asking about a key
+constant inside the `Action` does not work: `Action.invoke` receives no
+`KeyEvent`, and an `Intent` bound to two keys cannot tell you which one fired.
+Filter one level up, in `ShortcutManager.handleKeypress`, which still has the
+event:
 
 ```dart
-if (TvRemoteController.instance.sourceOf(LogicalKeyboardKey.arrowRight) ==
-    TvKeySource.swipe) {
-  return null; // a brush of the touchpad: leave it alone
+class TvShortcutManager extends ShortcutManager {
+  TvShortcutManager({required super.shortcuts});
+
+  @override
+  KeyEventResult handleKeypress(BuildContext context, KeyEvent event) {
+    final TvKeyOrigin? origin =
+        TvRemoteController.instance.originOf(event.logicalKey);
+    if (origin?.source == TvKeySource.swipe) {
+      return KeyEventResult.ignored; // a brush of the pad: let traversal have it
+    }
+    return super.handleKeypress(context, event);
+  }
 }
 ```
+
+Return `ignored`, never `handled`: the key must carry on to focus traversal, or
+the remote stops moving the selection.
+
+There is no app-wide filter, by design.
+`FocusManager.instance.addEarlyKeyEventHandler` is the only process-wide
+install point, and a handler there must return `KeyEventResult.ignored` too —
+which passes the key on rather than suppressing it. Anything that suppressed a
+key globally would suppress focus traversal with it. Provenance is consulted
+where the action is decided, not centrally.
 
 #### The sources
 

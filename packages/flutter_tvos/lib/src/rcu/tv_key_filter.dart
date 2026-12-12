@@ -40,8 +40,12 @@ import 'tv_remote_controller.dart';
 /// and still moves focus through the traversal. That is the intent: the swipe
 /// should still move the selection, it just should not change the channel.
 ///
-/// With [Shortcuts] rather than [Focus.onKeyEvent] there is nothing to wrap —
-/// call [TvRemoteController.sourceOf] at the top of the [Action] instead.
+/// With [Shortcuts] rather than [Focus.onKeyEvent] there is nothing to wrap,
+/// and asking inside the [Action] does not work: [Action.invoke] is given no
+/// [KeyEvent], and an [Intent] bound to two keys cannot say which one fired.
+/// Override [ShortcutManager.handleKeypress], which still has the event, and
+/// return [KeyEventResult.ignored] for the keys you filter out. The README
+/// has the subclass.
 abstract final class TvKeyFilter {
   /// Passes every key to [onKeyEvent] except those the plugin attributed to a
   /// swipe across the touch surface.
