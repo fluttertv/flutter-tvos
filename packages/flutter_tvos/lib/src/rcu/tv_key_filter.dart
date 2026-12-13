@@ -102,7 +102,34 @@ abstract final class TvKeyFilter {
     return (FocusNode node, KeyEvent event) {
       final TvKeyOrigin? origin =
           TvRemoteController.instance.originOf(event.logicalKey);
-      if (!test(origin, event)) {
+      final bool pass;
+      try {
+        pass = test(origin, event);
+      } catch (error, stack) {
+        // An exception out of here does not just lose this filter. Flutter's
+        // FocusManager calls onKeyEvent with no try/catch of its own, so a
+        // throw unwinds past every ancestor Focus and Shortcuts node to the top
+        // of the chain: directional traversal stops for that event, and on a
+        // held arrow at the repeat interval the remote looks dead while the log
+        // fills. `origin!.source` on a key with no origin is all it takes.
+        //
+        // Falls through to the app's own handler rather than swallowing the
+        // key, which is the fail-open direction this package argues for
+        // everywhere else: a filter that cannot decide must not be the reason a
+        // deliberate press does nothing.
+        FlutterError.reportError(FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'flutter_tvos',
+          context: ErrorDescription(
+            'while testing a TvKeyFilter predicate for '
+            '${event.logicalKey.debugName}. The key was passed to the wrapped '
+            'handler unfiltered.',
+          ),
+        ));
+        return onKeyEvent(node, event);
+      }
+      if (!pass) {
         return KeyEventResult.ignored;
       }
       return onKeyEvent(node, event);

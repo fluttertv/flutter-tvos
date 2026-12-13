@@ -169,4 +169,91 @@ void main() {
       expect(sources, <TvKeySource?>[TvKeySource.swipe, TvKeySource.click]);
     });
   });
+
+  group('TvKeyFilter.where — a predicate that throws', () {
+    test('the key falls through to the wrapped handler', () {
+      // Fail open, the same direction the rest of the package argues for: a
+      // filter that cannot decide must not be the reason a deliberate press
+      // does nothing.
+      final errors = <FlutterErrorDetails>[];
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = previousOnError);
+
+      TvRemoteController.instance.debugInit();
+      final List<KeyEvent> seen = <KeyEvent>[];
+      final FocusOnKeyEventCallback filtered = TvKeyFilter.where(
+        (TvKeyOrigin? origin, KeyEvent event) =>
+            origin!.source == TvKeySource.click,
+        (FocusNode n, KeyEvent e) {
+          seen.add(e);
+          return KeyEventResult.handled;
+        },
+      );
+
+      expect(filtered(node, _down(LogicalKeyboardKey.arrowRight)),
+          KeyEventResult.handled);
+      expect(seen, hasLength(1));
+      expect(errors, hasLength(1));
+      expect(errors.single.library, 'flutter_tvos');
+    });
+
+    testWidgets('directional traversal survives it', (WidgetTester tester) async {
+      // The claim a direct call cannot make. FocusManager calls onKeyEvent with
+      // no try/catch of its own, so an uncaught throw unwinds past every
+      // ancestor Focus and Shortcuts node: focus does not move, and on a held
+      // arrow at the repeat interval the remote reads as dead while the log
+      // fills. `origin!.source` on a key this plugin never announced — the
+      // shape the dartdoc example all but invites — is the whole setup.
+      // No debugInit: `originOf` reads the record whether or not the handshake
+      // ran, and initialising here would arm the handshake watchdog, which
+      // outlives a test that never answers `configure`.
+
+      final FocusNode first = FocusNode(debugLabel: 'first');
+      final FocusNode second = FocusNode(debugLabel: 'second');
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+
+      // WidgetsApp, not a bare Directionality: the arrow only *becomes* a focus
+      // move through WidgetsApp's default Shortcuts/Actions, and without them
+      // this would pass for the wrong reason -- nothing moves focus either way.
+      await tester.pumpWidget(
+        WidgetsApp(
+          color: const Color(0xFF000000),
+          builder: (BuildContext context, Widget? child) => FocusTraversalGroup(
+            child: Column(
+              textDirection: TextDirection.ltr,
+              children: <Widget>[
+                Focus(
+                  focusNode: first,
+                  onKeyEvent: TvKeyFilter.where(
+                    (TvKeyOrigin? origin, KeyEvent event) =>
+                        origin!.source == TvKeySource.click,
+                    (FocusNode n, KeyEvent e) => KeyEventResult.ignored,
+                  ),
+                  child: const SizedBox(width: 10, height: 10),
+                ),
+                Focus(
+                  focusNode: second,
+                  child: const SizedBox(width: 10, height: 10),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      first.requestFocus();
+      await tester.pump();
+      expect(first.hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+
+      expect(tester.takeException(), isNotNull,
+          reason: 'the throw is reported, not hidden');
+      expect(second.hasPrimaryFocus, isTrue,
+          reason: 'and the remote still moves focus');
+    });
+  });
 }

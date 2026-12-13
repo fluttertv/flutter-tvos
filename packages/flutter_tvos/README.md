@@ -195,8 +195,9 @@ CallbackShortcuts(
   },
   child: gameView,
 )
-``` A screen that handles `goBack` owns the
-press: the engine sends no `popRoute` and nothing pops. On the app's
+```
+
+A screen that handles `goBack` owns the press: the engine sends no `popRoute` and nothing pops. On the app's
 top-level screen that means Menu no longer leaves the app. Apple's
 Human Interface Guidelines treat the Home screen as the parent of an
 app's top level; the exception they name is active gameplay, where Back
@@ -275,7 +276,7 @@ TvRemoteController.instance.addSwipeListener((event) {
 ```
 
 `SwipeEvent` carries `direction` (left/right/up/down), `magnitude`
-(`max(|dx|, |dy|)` in normalized [-1, 1] view space), and `isFast`
+(`max(|dx|, |dy|)` in normalized view space, `-1` to `1`), and `isFast`
 (true when magnitude crosses `fastSwipeThreshold` from `TvRemoteConfig`).
 
 Raw `addRawListener` callbacks still receive every touch point in
@@ -489,41 +490,67 @@ the first time one capability ships without another.
 
 #### Completing a held action
 
-Do not complete a hold on the raw `KeyUpEvent`. Detaching a view controller and
-assistive navigation taking the touch surface mid-drag both release every key
-still held, and Flutter is told about those exactly as it is told about a
-release the viewer made. A hold-to-seek or a press-and-hold progress ring that
-commits on the up therefore commits one the viewer never confirmed — when the
-app goes to the background, or when VoiceOver comes on mid-gesture.
+Do not complete a hold on the raw `KeyUpEvent`. Several things release a key
+the viewer is still holding, and Flutter is told about those exactly as it is
+told about a release the viewer made:
+
+- the view controller going away, which releases every held key;
+- VoiceOver or Switch Control coming on mid-drag and taking the touch surface;
+- UIKit cancelling the gesture — Siri, a system overlay, the screen saver, the
+  gesture losing to another recognizer, or an embedded platform view taking
+  the touch.
+
+A hold-to-seek or a press-and-hold progress ring that commits on the up
+therefore commits one the viewer never confirmed.
+
+Whether *backgrounding* specifically cancels an open press or ends it normally
+is not established here, and this package does not claim either way.
 
 `addKeyReleaseListener` is the seam that can say which it was. It has to be a
 callback and not a lookup: native announces an up *after* the key event, so a
 `KeyUpEvent` handler can still read the origin, and the reason arrives one
-message later.
+message later. The release carries the origin the hold began with, because by
+the time a listener runs the record is already gone.
 
 ```dart
-late final TvKeyReleaseListener _listener;
+VoidCallback? _removeReleaseListener;
+ModalRoute<dynamic>? _route;
 
 @override
 void initState() {
   super.initState();
-  _listener = (TvKeyRelease release) {
+  _removeReleaseListener =
+      TvRemoteController.instance.addKeyReleaseListener((TvKeyRelease release) {
     if (release.key != LogicalKeyboardKey.arrowRight) return;
+    // This fan-out is process-wide. A screen covered by a pushed route is not
+    // disposed, so without this gate a player under a settings sheet still
+    // hears the releases the viewer makes on top of it — and commits a seek.
+    if (_route?.isCurrent == false) return;
     if (release.wasSynthetic) {
       _abandonSeek();   // the input was taken away mid-hold
     } else {
       _commitSeek();    // the viewer let go
     }
-  };
-  TvRemoteController.instance.addKeyReleaseListener(_listener);
+  });
+}
+
+@override
+void didChangeDependencies() {
+  super.didChangeDependencies();
+  _route = ModalRoute.of(context);
 }
 
 @override
 void dispose() {
-  TvRemoteController.instance.removeKeyReleaseListener(_listener);
+  _removeReleaseListener?.call();
   super.dispose();
 }
 ```
+
+`addKeyReleaseListener` returns its own removal, and that is the removal to
+use: `removeKeyReleaseListener` matches by closure identity, so passing a
+lambda to one and a *differently written* lambda to the other leaks the first
+one without a word.
 
 `wasSynthetic` is `false` for a release the viewer made and also `false` for
 anything this version cannot name, including an engine that sends no reason at
@@ -535,13 +562,18 @@ silence you are looking at.
 #### Testing it in your app
 
 Drive `debugAnnounceKeySource` rather than crafting a channel message: the wire
-format is internal to this package and free to change. `debugForgetKeySource`
-is the release, and `touchInFlight:` sets the actuation if your branch reads it.
+format is internal to this package and free to change. `debugAnnounceKeyRelease`
+is the release — it drops the record *and* tells the release listeners, which is
+what `debugForgetKeySource` does not do — and `touchInFlight:` sets the actuation
+if your branch reads it.
+
+Reading the record needs no handshake, so these tests do not call `debugInit`.
+If yours does, answer `configure` on `TvRemoteChannels.button` or the handshake
+watchdog outlives the test.
 
 ```dart
 testWidgets('a swiped arrow does not change channel', (tester) async {
   addTearDown(TvRemoteController.instance.debugReset);
-  TvRemoteController.instance.debugInit();
   await tester.pumpWidget(const MyPlayer());
 
   TvRemoteController.instance.debugAnnounceKeySource(
@@ -549,6 +581,20 @@ testWidgets('a swiped arrow does not change channel', (tester) async {
   await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
 
   expect(find.text('BBC One'), findsOneWidget);
+});
+
+testWidgets('a seek the viewer never confirmed is abandoned', (tester) async {
+  addTearDown(TvRemoteController.instance.debugReset);
+  await tester.pumpWidget(const MyPlayer());
+
+  TvRemoteController.instance.debugAnnounceKeySource(
+      LogicalKeyboardKey.arrowRight, TvKeySource.click);
+  await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+  TvRemoteController.instance.debugAnnounceKeyRelease(
+      LogicalKeyboardKey.arrowRight, synthetic: true);
+  await tester.pump();
+
+  expect(find.text('00:00'), findsOneWidget);
 });
 ```
 

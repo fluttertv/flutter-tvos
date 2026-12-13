@@ -70,6 +70,22 @@ String describeEngine() {
   }
 }
 
+// README — the headline recipe, the first code an app sees in this package.
+// Untested until now: the one snippet the whole feature is sold on.
+int channelChanges = 0;
+KeyEventResult changeChannel(LogicalKeyboardKey key) {
+  channelChanges++;
+  return KeyEventResult.handled;
+}
+
+final Widget player = Focus(
+  onKeyEvent: TvKeyFilter.ignoringSwipes((FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    return changeChannel(event.logicalKey);
+  }),
+  child: const SizedBox.shrink(),
+);
+
 // README — "Completing a held action". A State, because the recipe's whole
 // point is that the listener is added and removed with the screen.
 class SeekScreen extends StatefulWidget {
@@ -80,25 +96,36 @@ class SeekScreen extends StatefulWidget {
 }
 
 class SeekScreenState extends State<SeekScreen> {
-  late final TvKeyReleaseListener _listener;
+  VoidCallback? _removeReleaseListener;
+  ModalRoute<dynamic>? _route;
 
   @override
   void initState() {
     super.initState();
-    _listener = (TvKeyRelease release) {
+    _removeReleaseListener = TvRemoteController.instance
+        .addKeyReleaseListener((TvKeyRelease release) {
       if (release.key != LogicalKeyboardKey.arrowRight) return;
+      // This fan-out is process-wide. A screen covered by a pushed route is
+      // not disposed, so without this gate a player under a settings sheet
+      // still hears the releases the viewer makes on top of it.
+      if (_route?.isCurrent == false) return;
       if (release.wasSynthetic) {
         abandonSeek();
       } else {
         commitSeek();
       }
-    };
-    TvRemoteController.instance.addKeyReleaseListener(_listener);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
   }
 
   @override
   void dispose() {
-    TvRemoteController.instance.removeKeyReleaseListener(_listener);
+    _removeReleaseListener?.call();
     super.dispose();
   }
 
@@ -223,6 +250,71 @@ void main() {
 
       expect(seeksCommitted, 0);
       expect(seeksAbandoned, 1);
+    });
+
+    testWidgets('the headline recipe ignores a swipe and takes a click',
+        (WidgetTester tester) async {
+      // The claim the README leads with, and the reason the licensee asked for
+      // any of this: a thumb brushing the surface must not change channel,
+      // while a deliberate click on the same arrow must.
+      channelChanges = 0;
+      await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: player,
+      ));
+      final FocusNode node = Focus.of(
+        tester.element(find.byType(SizedBox)),
+      );
+      node.requestFocus();
+      await tester.pump();
+
+      TvRemoteController.instance.debugAnnounceKeySource(
+          LogicalKeyboardKey.arrowRight, TvKeySource.swipe);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      expect(channelChanges, 0, reason: 'a brushed thumb is not a channel');
+
+      TvRemoteController.instance.debugAnnounceKeySource(
+          LogicalKeyboardKey.arrowRight, TvKeySource.click);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      expect(channelChanges, 1, reason: 'a deliberate click still is');
+    });
+
+    testWidgets('and ignores a release made on a route pushed over it',
+        (WidgetTester tester) async {
+      // The defect the route gate is in the README for. A covered screen is
+      // not disposed, so it keeps hearing a process-wide fan-out: without the
+      // gate the player commits a seek from a press the viewer made on the
+      // settings sheet above it.
+      final GlobalKey<NavigatorState> nav = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(WidgetsApp(
+        color: const Color(0xFF000000),
+        navigatorKey: nav,
+        onGenerateRoute: (RouteSettings settings) => PageRouteBuilder<void>(
+          pageBuilder: (BuildContext _, Animation<double> __,
+                  Animation<double> ___) =>
+              const SeekScreen(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      nav.currentState!.push(PageRouteBuilder<void>(
+        pageBuilder:
+            (BuildContext _, Animation<double> __, Animation<double> ___) =>
+                const SizedBox.shrink(),
+      ));
+      await tester.pumpAndSettle();
+
+      await _announceRelease(LogicalKeyboardKey.arrowRight, 'user');
+      expect(seeksCommitted, 0,
+          reason: 'the player is covered; that press was not its own');
+
+      // And the gate opens again, or the recipe would deafen the screen for
+      // good the first time anything was pushed over it.
+      nav.currentState!.pop();
+      await tester.pumpAndSettle();
+
+      await _announceRelease(LogicalKeyboardKey.arrowRight, 'user');
+      expect(seeksCommitted, 1);
     });
 
     testWidgets('and stops listening once the screen is gone',

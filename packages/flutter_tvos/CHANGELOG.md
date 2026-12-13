@@ -42,14 +42,41 @@
   Neither is what the plugin does; both are corrected in place. The field is
   now `TvKeyOrigin.touchInFlight`, which is what native measures.
 - New: `TvRemoteController.addKeyReleaseListener` says when a key this plugin
-  announced was released, and whether the viewer did it. Gate a held action on
-  this rather than on the raw `KeyUpEvent`: detaching a view controller and
-  assistive navigation taking the touch surface mid-drag both release every key
-  still held, announced to Flutter exactly like a release the viewer made, so a
-  hold-to-seek or a press-and-hold ring that completes on the up completes one
-  nobody asked for. A reason this version cannot read, and an engine that sends
-  none, both read as the viewer letting go — a hold that can never complete is
-  worse than one that occasionally completes early.
+  announced was released, and whether the viewer did it. It returns its own
+  removal, and that is the removal to use: `removeKeyReleaseListener` matches
+  by closure identity, so a lambda passed to one and a differently written
+  lambda passed to the other leaks the first without a word. Gate a held action
+  on this rather than on the raw `KeyUpEvent`: the view controller going away,
+  assistive navigation taking the touch surface mid-drag, and UIKit cancelling
+  the gesture — Siri, a system overlay, the screen saver, the gesture losing to
+  another recognizer, or an embedded platform view taking the touch — all
+  release every key still held, announced to Flutter exactly like a release the
+  viewer made, so a hold-to-seek or a press-and-hold ring that completes on the
+  up completes one nobody asked for. A reason this version cannot read, and an
+  engine that sends none, both read as the viewer letting go — a hold that can
+  never complete is worse than one that occasionally completes early. The fan
+  out is process-wide and keyed on the logical key alone, so a screen covered
+  by a pushed route still hears it; gate on the route, as the README recipe
+  does. Whether backgrounding cancels an open press or ends it normally is not
+  established, and this package claims neither.
+- New: `TvKeyRelease.origin` carries the origin the hold began with, captured
+  before the record is dropped. "Complete the hold only if it began as a
+  deliberate click" needs the source and the release together, and by the time
+  a listener runs `originOf` already answers `null`.
+- New: `TvKeyRelease.wasUserRelease`, which is not the negation of
+  `wasSynthetic`. There are three answers — the viewer did it, the plugin did
+  it, nobody said — and writing the third by hand as `reasonName != 'user'`
+  reads true on every engine older than the field, which makes the hold never
+  complete.
+- New: `announcesKeyActuation` and `announcesReleaseReason` alongside
+  `announcesKeySources`, each with the same three states. A capability list is
+  not all-or-nothing: an engine can ship one of these without the others, which
+  is exactly why the README tells apps to read the feature names rather than
+  compare the protocol version.
+- New: `debugAnnounceKeyRelease` for tests — it drops the record *and* tells the
+  release listeners, which is what the release path does.
+  `debugForgetKeySource` only forgets, so a test driving it saw no
+  `TvKeyRelease` at all; the README said otherwise.
 - New: `TvRemoteController.capabilities` and `announcesKeySources` report what
   the engine underneath the app can do, as it answered the `configure`
   handshake. Without it a `null` from `sourceOf` cannot be told apart from an
@@ -58,6 +85,34 @@
   has three states on purpose: `null` while the handshake has not landed,
   `false` for an engine that answered and announces nothing, `true` for one
   that does.
+- Fixed: a key release listener that throws no longer stops the listeners
+  registered after it from hearing the release. A synthetic release arrives
+  exactly when a view is going away, which is when `setState` after `dispose`
+  happens, so the throwing listener is the likely one — and it was taking the
+  live screen's listener down with it.
+- Fixed: a `TvKeyFilter.where` predicate that throws no longer stops directional
+  focus traversal. Flutter's `FocusManager` calls `onKeyEvent` with no
+  try/catch of its own, so the throw unwound past every ancestor `Focus` and
+  `Shortcuts` node: focus stopped moving, and on a held arrow at the repeat
+  interval the remote read as dead while the log filled. `origin!.source` on a
+  key this plugin never announced was all it took. The key now falls through to
+  the wrapped handler and the throw is reported.
+- Fixed: an unreadable `protocol` version in the `configure` reply no longer
+  discards the feature names beside it. An engine that visibly announces was
+  being reported as announcing nothing, permanently and silently, which sent
+  every app on it down the degraded path. `protocolVersion` is now nullable and
+  the mismatch is reported.
+- Fixed: a native side that registers its `configure` handler and then never
+  answers is now caught. It consumed no retry budget and reached no report, so
+  every capability getter answered `null` for the life of the process with
+  nothing in the log.
+- Fixed: a `down` field that is neither `true` nor `false` no longer fires the
+  release listeners. `@(1)` instead of `@YES` on the native side is one
+  character, and it sent every key *down* down the release branch — committing
+  a hold at the instant it began.
+- Fixed: `capabilities.features` is handed out unmodifiable. Mutable, an
+  `add` made `announcesKeySources` answer `true` for a capability the engine
+  never claimed, for the rest of the process.
 - New: `TvKeyOrigin.sourceName` keeps what native called the source, verbatim,
   including a name this version has never heard of. `source` stays `null` for
   those, so nothing has to guess — but an app can now report which source a

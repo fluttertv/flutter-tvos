@@ -2,10 +2,15 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import 'dart:async' show unawaited;
+import 'dart:async' show Completer, Timer, unawaited;
 
 import 'package:flutter/foundation.dart'
-    show ErrorDescription, FlutterError, FlutterErrorDetails, visibleForTesting;
+    show
+        ErrorDescription,
+        FlutterError,
+        FlutterErrorDetails,
+        VoidCallback,
+        visibleForTesting;
 import 'package:flutter/services.dart'
     show LogicalKeyboardKey, MissingPluginException, PlatformException;
 
@@ -16,8 +21,9 @@ import 'tv_remote_protocol.dart';
 
 /// Runtime configuration for [TvRemoteController].
 ///
-/// All tuning is shipped to the native plugin when [config] is assigned
-/// (and once at [init]) via the `configure` method on the
+/// All tuning is shipped to the native plugin when
+/// [TvRemoteController.config] is assigned (and once at
+/// [TvRemoteController.init]) via the `configure` method on the
 /// [TvRemoteChannels.button] channel. Mutations take effect on the next
 /// input event. Before [TvRemoteController.init] runs, `config` is stored
 /// locally and pushed once during initialization. On iOS / Android `config`
@@ -349,23 +355,31 @@ final class TvKeyOrigin {
 final class TvRemoteCapabilities {
   /// Usually read, not constructed. Public so an app's own tests can state the
   /// engine they are pretending to run on.
-  const TvRemoteCapabilities({
+  TvRemoteCapabilities({
     required this.protocolVersion,
-    required this.features,
-  });
+    required Set<String> features,
+  }) : features = Set<String>.unmodifiable(features);
 
-  /// Goes up when the wire changes in a way a consumer must notice.
+  /// Goes up when the wire changes in a way a consumer must notice, or null if
+  /// this engine stated no readable version.
   ///
   /// Compare [features] instead wherever you can: a version comparison asks
   /// "is this engine new enough", which stops being the right question the
-  /// moment one capability ships without another.
-  final int protocolVersion;
+  /// moment one capability ships without another. Null here says nothing about
+  /// the capabilities beside it — an unreadable version is reported and then
+  /// ignored, precisely so it cannot cost an app a features list that arrived
+  /// intact.
+  final int? protocolVersion;
 
   /// The capabilities this engine named, verbatim.
   ///
   /// Kept as raw strings for the same reason [TvKeyOrigin.sourceName] is: a
   /// newer engine can name one this version has never heard of, and an app
   /// should be able to report what it saw.
+  ///
+  /// Unmodifiable, like [TvKeys]. Handed out mutable, `features.add(...)` would
+  /// make [announcesKeySources] answer true for a capability this engine never
+  /// claimed, for the rest of the process.
   final Set<String> features;
 
   /// Whether this engine announces where a key came from at all.
@@ -402,10 +416,24 @@ final class TvRemoteCapabilities {
 final class TvKeyRelease {
   /// Usually read, not constructed. Public so an app's own tests can state a
   /// release without crafting a wire message.
-  const TvKeyRelease({required this.key, required this.reasonName});
+  const TvKeyRelease({
+    required this.key,
+    required this.reasonName,
+    this.origin,
+  });
 
   /// The key that came up.
   final LogicalKeyboardKey key;
+
+  /// Where the hold this ends began, as it was recorded on the key's down, or
+  /// null if this version could not name it.
+  ///
+  /// Carried on the event because it cannot be looked up: the entry is dropped
+  /// in the same breath as this is delivered, so [TvRemoteController.originOf]
+  /// already answers null by the time a listener runs. "Complete the hold only
+  /// if it began as a deliberate click" is the pairing the rest of this API
+  /// insists on, and it needs both halves at once.
+  final TvKeyOrigin? origin;
 
   /// What native called the reason, verbatim, or null if it named none —
   /// which is what an engine older than this field does.
@@ -422,9 +450,31 @@ final class TvKeyRelease {
   /// which of the two silences it is looking at.
   bool get wasSynthetic => reasonName == TvRemoteProtocol.releasedSynthetic;
 
+  /// Whether the viewer is the one who ended this hold.
+  ///
+  /// Not the negation of [wasSynthetic], and that is the point. Both are false
+  /// when the reason is absent or unreadable, so the three answers stay
+  /// distinguishable: the viewer did it, the plugin did it, or nobody said.
+  /// Written `release.reasonName != 'user'` by hand — the obvious phrasing of
+  /// the same question — it would read true for every engine older than the
+  /// field and invert the fail-open choice [wasSynthetic] documents, making the
+  /// hold never complete.
+  bool get wasUserRelease => reasonName == TvRemoteProtocol.releasedUser;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TvKeyRelease &&
+      other.key == key &&
+      other.reasonName == reasonName &&
+      other.origin == origin;
+
+  @override
+  int get hashCode => Object.hash(key, reasonName, origin);
+
   @override
   String toString() =>
-      'TvKeyRelease(${key.debugName ?? key.keyId}, reason: $reasonName)';
+      'TvKeyRelease(${key.debugName ?? key.keyId}, reason: $reasonName, '
+      'origin: $origin)';
 }
 
 /// Signature for key-release listeners. See
@@ -558,11 +608,13 @@ class TvRemoteController {
 
   /// Reported at most once: a stream of unreadable announcements says the
   /// same thing every time.
-  bool _malformedAnnouncementReported = false;
+  final Set<String> _malformedFieldsReported = <String>{};
+  bool _malformedReplyReported = false;
 
   /// Bumped on every [_pushConfig] (and [debugReset]) so an in-flight retry
   /// loop from a superseded config can detect it is stale and bail out.
   int _configPushGeneration = 0;
+  Timer? _configTimeoutTimer;
 
   /// Wire up channel handlers. Idempotent — subsequent calls are no-ops.
   /// Does nothing if not running on tvOS.
@@ -574,6 +626,18 @@ class TvRemoteController {
   }
 
   /// Test-only variant that skips the tvOS platform check.
+  ///
+  /// This pushes the `configure` handshake, which arms a watchdog timer until
+  /// native answers. In a `testWidgets` body that leaves `configure`
+  /// unanswered, that timer outlives the test and the binding fails with "A
+  /// Timer is still pending even after the widget tree was disposed" — the
+  /// check runs before `tearDown`, so [debugReset] cannot clear it in time.
+  /// Answer the call (`setMockMethodCallHandler` on
+  /// `TvRemoteChannels.button`, as the README's testing recipe does), or use
+  /// `fakeAsync` and elapse past the retries. Reading
+  /// [originOf] / [sourceOf] and the filters in `TvKeyFilter`
+  /// needs no handshake at all, so a test that only inspects the record can
+  /// skip this entirely.
   @visibleForTesting
   void debugInit() => _attachChannelHandlers();
 
@@ -595,9 +659,17 @@ class TvRemoteController {
     _unacknowledgedConfigAttempts = 0;
     _lastConfigError = null;
     _lastConfigStack = null;
-    _malformedAnnouncementReported = false;
+    _malformedFieldsReported.clear();
+    _malformedReplyReported = false;
     // Invalidate any in-flight retry loop from a previous test.
     _configPushGeneration++;
+    // And stop its clock. Left running, a `configure` the test never answered
+    // keeps a timer alive past the end of the test, which fails the widget
+    // binding's own invariant check rather than the test's claim. The await it
+    // was racing simply never resumes, and the generation bump above means
+    // nothing would happen if it did.
+    _configTimeoutTimer?.cancel();
+    _configTimeoutTimer = null;
   }
 
   void _attachChannelHandlers() {
@@ -631,6 +703,9 @@ class TvRemoteController {
   /// never touch `config` behave identically.
   Future<void> _pushConfigWithRetry(int generation) async {
     const Duration retryDelay = Duration(milliseconds: 100);
+    // Long enough that a busy cold start is not mistaken for a dead handler,
+    // short enough that the attempt budget still drains inside a few seconds.
+    const Duration configReplyTimeout = Duration(seconds: 2);
     const int maxAttempts = 50;
     for (int attempt = 0; attempt < maxAttempts; attempt++) {
       if (generation != _configPushGeneration || !_initialized) {
@@ -653,6 +728,11 @@ class TvRemoteController {
       }
       if (!_configEverAcknowledged &&
           _unacknowledgedConfigAttempts >= maxAttempts) {
+        // The generation is re-checked at the top of each turn, so reaching
+        // here means this push is still the newest one. Replacing the premature
+        // report with a cross-push attempt count dropped that guard from the
+        // terminal report, and a `config` reassignment inside the last retry
+        // delay then latched "the touchpad is dead" over a push about to land.
         _reportConfigFailure(
           error: _lastConfigError,
           stack: _lastConfigStack,
@@ -664,10 +744,65 @@ class TvRemoteController {
         return;
       }
       try {
-        final Object? reply = await TvRemoteChannels.button.invokeMethod<Object?>(
-          TvRemoteProtocol.methodConfigure,
-          _config.toMap(),
-        );
+        // A native side that registers its handler and then never answers
+        // consumed no attempt budget and reached no report: every capability
+        // getter answered null for the life of the process with an empty log.
+        // Only the two catch blocks below advance the counter, so the call has
+        // to fail for the loop to make progress.
+        //
+        // Hand-rolled rather than `Future.timeout` so `debugReset` can cancel
+        // it. `timeout` owns its timer and holds it until the inner future
+        // completes -- which, for the never-answering case this exists to
+        // catch, is never. Any `testWidgets` that called `debugInit` then
+        // failed on "a Timer is still pending", and the README's own testing
+        // recipe tells apps to call `debugInit`. A teardown hook that does not
+        // finish the teardown is worse than the bug.
+        final Completer<Object?> settled = Completer<Object?>();
+        _configTimeoutTimer?.cancel();
+        final Timer watchdog = Timer(configReplyTimeout, () {
+          if (!settled.isCompleted) {
+            settled.completeError(PlatformException(
+              code: 'configure-timeout',
+              message: 'native did not answer `configure` within '
+                  '${configReplyTimeout.inMilliseconds} ms',
+            ));
+          }
+        });
+        _configTimeoutTimer = watchdog;
+        unawaited(TvRemoteChannels.button
+            .invokeMethod<Object?>(
+              TvRemoteProtocol.methodConfigure,
+              _config.toMap(),
+            )
+            .then((Object? value) {
+          if (!settled.isCompleted) {
+            settled.complete(value);
+          }
+        }, onError: (Object error, StackTrace stack) {
+          if (!settled.isCompleted) {
+            settled.completeError(error, stack);
+          }
+        }));
+        final Object? reply;
+        try {
+          reply = await settled.future;
+        } finally {
+          // Cancel our own always, but clear the field only while it still
+          // holds ours. A reply that lands after `debugReset` and a fresh push
+          // would otherwise cancel the *new* push's watchdog, leaving the
+          // handshake this timer exists to guard with no guard at all.
+          watchdog.cancel();
+          if (identical(_configTimeoutTimer, watchdog)) {
+            _configTimeoutTimer = null;
+          }
+        }
+        if (generation != _configPushGeneration || !_initialized) {
+          // Superseded or reset while the reply was in flight. Writing
+          // capabilities now would resurrect a controller `debugReset` has
+          // already cleared, which leaks a faked engine into the next test —
+          // and the README asks apps to put `debugReset` in `addTearDown`.
+          return;
+        }
         // An engine older than the capability reply answers null here, and that
         // is a legitimate answer rather than a failure: the handshake still
         // happened, which is the part the retry loop cares about. Parsing it
@@ -757,7 +892,6 @@ class TvRemoteController {
     ));
   }
 
-  /// Register a listener that receives every raw touchpad event.
   /// What the engine underneath this app can do, or null if it has not said.
   ///
   /// Null has two causes and they are not the same: the handshake has not
@@ -791,6 +925,30 @@ class TvRemoteController {
     return _configEverAcknowledged ? false : null;
   }
 
+  /// Whether this engine states whether a finger was on the touch surface —
+  /// null while that is still unknown. Three states, read exactly as
+  /// [announcesKeySources].
+  bool? get announcesKeyActuation {
+    if (_capabilities != null) {
+      return _capabilities!.announcesKeyActuation;
+    }
+    return _configEverAcknowledged ? false : null;
+  }
+
+  /// Whether this engine states why a key was released — null while that is
+  /// still unknown. Three states, read exactly as [announcesKeySources].
+  ///
+  /// This is the one [TvKeyRelease.wasSynthetic] points at. Reading it off
+  /// [capabilities] instead collapses "the handshake has not landed" into
+  /// "this engine says nothing" — the very conflation these getters exist to
+  /// prevent, and unanswerable at the moment an app most wants to ask.
+  bool? get announcesReleaseReason {
+    if (_capabilities != null) {
+      return _capabilities!.announcesReleaseReason;
+    }
+    return _configEverAcknowledged ? false : null;
+  }
+
   /// Read the `configure` reply, tolerating everything an older or newer
   /// engine might put there.
   ///
@@ -798,23 +956,46 @@ class TvRemoteController {
   /// version cannot make sense of — in both cases the honest answer is "no
   /// capabilities stated", and inventing a protocol version from a malformed
   /// reply would be worse than admitting it.
-  static TvRemoteCapabilities? _capabilitiesFromReply(Object? reply) {
+  TvRemoteCapabilities? _capabilitiesFromReply(Object? reply) {
+    if (reply == null) {
+      // An engine older than this reply. Not malformed, and nothing to report:
+      // the pair of a null here with an acknowledged handshake is exactly how
+      // the three capability getters say "this engine never announces".
+      return null;
+    }
     if (reply is! Map) {
+      _reportMalformedConfigureReply('the reply itself', reply);
+      return null;
+    }
+    final Object? features = reply[TvRemoteProtocol.replyFeatures];
+    if (features is! List) {
+      _reportMalformedConfigureReply(TvRemoteProtocol.replyFeatures, features);
       return null;
     }
     final Object? protocol = reply[TvRemoteProtocol.replyProtocol];
     // `num` and not `int`: this crosses JSONMethodCodec, which is free to hand
     // back 1.0 for a whole number — the same trap the logical key id hit, where
     // reading only `int` disabled the feature wholesale on some runtimes.
-    if (protocol is! num || protocol != protocol.roundToDouble()) {
-      return null;
-    }
-    final Object? features = reply[TvRemoteProtocol.replyFeatures];
-    if (features is! List) {
-      return null;
+    //
+    // `isFinite` and not just the whole-number test: infinity passes
+    // `== roundToDouble()` (NaN does not, since NaN equals nothing), and
+    // `double.infinity.toInt()` throws UnsupportedError. That escaped the retry
+    // loop, which catches only MissingPluginException and PlatformException, so
+    // the handshake was never marked acknowledged and every capability getter
+    // answered null for the life of the process with nothing in the log.
+    final int? protocolVersion =
+        protocol is num && protocol.isFinite && protocol == protocol.roundToDouble()
+            ? protocol.toInt()
+            : null;
+    if (protocolVersion == null) {
+      // Reported, but it does not cost the features. Throwing away a features
+      // list that parsed perfectly because the version beside it did not is the
+      // opposite of the rule stated just below, and the version is the part of
+      // this reply nothing is supposed to branch on.
+      _reportMalformedConfigureReply(TvRemoteProtocol.replyProtocol, protocol);
     }
     return TvRemoteCapabilities(
-      protocolVersion: protocol.toInt(),
+      protocolVersion: protocolVersion,
       // Non-string entries are dropped rather than rejecting the whole reply:
       // one unreadable name must not cost an app the capabilities that did
       // arrive intact.
@@ -822,13 +1003,47 @@ class TvRemoteController {
     );
   }
 
+  /// Say once that the `configure` reply could not be read.
+  ///
+  /// Louder than it looks. A malformed announcement self-heals on the next good
+  /// message; this reply is read once and latched, so an unreadable one turns
+  /// every capability getter into a definite "this engine announces nothing"
+  /// for the life of the process, and an app that follows this package's own
+  /// advice then degrades a fleet that works.
+  void _reportMalformedConfigureReply(String field, Object? value) {
+    if (_malformedReplyReported) {
+      return;
+    }
+    _malformedReplyReported = true;
+    FlutterError.reportError(FlutterErrorDetails(
+      exception: StateError('TV remote `configure` reply carries an unreadable '
+          '`$field`: ${value.runtimeType} ($value)'),
+      library: 'flutter_tvos',
+      context: ErrorDescription(
+        'while reading what the native remote plugin says this engine can do. '
+        'A reply that cannot be read is treated as an engine that states no '
+        'capabilities, so TvRemoteController.announcesKeySources and its two '
+        'siblings answer false for the life of the process even if this engine '
+        'does announce. This normally means the engine\'s '
+        'FlutterTvRemotePlugin and this package disagree about the wire '
+        'format; check the engine version against this package\'s.',
+      ),
+    ));
+  }
+
   /// Be told when a key this plugin announced is released, and why.
   ///
-  /// Gate a held action on this rather than on the raw `KeyUpEvent`. Both
-  /// `-detach` and assistive navigation taking the touch surface release every
-  /// key still held, announced to Flutter exactly like a release the viewer
-  /// made — so a hold-to-seek that commits on the up commits a seek nobody
-  /// asked for, and a press-and-hold ring completes on a backgrounded app.
+  /// Gate a held action on this rather than on the raw `KeyUpEvent`. The view
+  /// controller going away, assistive navigation taking the touch surface, and
+  /// UIKit cancelling the gesture — Siri, a system overlay, the screen saver,
+  /// the gesture losing to another recognizer, or an embedded platform view
+  /// taking the touch — all release every key still held, announced to Flutter
+  /// exactly like a release the viewer made. A hold-to-seek that commits on the
+  /// up therefore commits a seek nobody asked for.
+  ///
+  /// Backgrounding is deliberately not in that list. Whether tvOS cancels an
+  /// open press or ends it normally is not established here, and an earlier
+  /// version of this doc named it as the headline case on no evidence.
   ///
   /// ```dart
   /// TvRemoteController.instance.addKeyReleaseListener((TvKeyRelease release) {
@@ -841,18 +1056,33 @@ class TvRemoteController {
   /// });
   /// ```
   ///
-  /// Fires once per real up, just after the key event. An up for a key nothing
-  /// holds is never announced, so this does not fire for it. Pair it with
-  /// [removeKeyReleaseListener]; [debugReset] clears the list.
-  void addKeyReleaseListener(TvKeyReleaseListener listener) {
+  /// Fires once per real up, just after the key event.
+  ///
+  /// Returns the removal. Calling it is the same as passing the listener to
+  /// [removeKeyReleaseListener], and it exists because removal is by closure
+  /// identity: an app that passes a lambda here and a *different* lambda
+  /// spelling the same thing to the remove method leaks the first one
+  /// silently. [debugReset] clears the list.
+  ///
+  /// This fan-out is process-wide and keyed on the logical key alone. A screen
+  /// covered by a pushed route is not disposed, so it keeps hearing releases
+  /// the viewer made on the screen above it — gate on the route, the way the
+  /// recipe in the README does, or a covered player commits a seek that was
+  /// never its own.
+  VoidCallback addKeyReleaseListener(TvKeyReleaseListener listener) {
     _keyReleaseListeners.add(listener);
+    return () => removeKeyReleaseListener(listener);
   }
 
-  /// Stop being told. Removing a listener that was never added does nothing.
+  /// Stop being told. Removing a listener that was never added does nothing —
+  /// including the common case of passing a *differently written* lambda that
+  /// does the same thing, which silently leaks the one actually registered.
+  /// Prefer the removal [addKeyReleaseListener] hands back.
   void removeKeyReleaseListener(TvKeyReleaseListener listener) {
     _keyReleaseListeners.remove(listener);
   }
 
+  /// Register a listener that receives every raw touchpad event.
   void addRawListener(TvRemoteTouchListener listener) {
     _rawListeners.add(listener);
   }
@@ -932,7 +1162,7 @@ class TvRemoteController {
   /// "ignore an arrow that came from a swipe" — without crafting a message in
   /// a wire format that is internal to this package and free to change.
   /// Pair it with [debugReset] in `tearDown`, since what it records outlives
-  /// a single test otherwise. Use [debugForgetKeySource] for the release:
+  /// a single test otherwise. Use [debugAnnounceKeyRelease] for the release:
   /// a null [source] here states an origin whose source this package does not
   /// know, which is a different thing from no origin at all.
   ///
@@ -961,13 +1191,53 @@ class TvRemoteController {
     );
   }
 
-  /// Test-only: stand in for native and announce that [key] was released.
+  /// Test-only: drop the record of [key] without announcing anything.
   ///
   /// Split from [debugAnnounceKeySource] because a null source and a released
   /// key are not the same state, and one method could not say both.
+  ///
+  /// This is *not* the release a listener hears — it only forgets the origin,
+  /// so [addKeyReleaseListener] never fires and a test that drives it will see
+  /// no [TvKeyRelease] at all. Use [debugAnnounceKeyRelease] for that. The
+  /// README said otherwise for a release and a half.
   @visibleForTesting
   void debugForgetKeySource(LogicalKeyboardKey key) {
     _keyOrigins.remove(key.keyId);
+  }
+
+  /// Test-only: release [key] the way native does — drop the origin *and* tell
+  /// the release listeners, with the origin the hold began with.
+  ///
+  /// [synthetic] is the tri-state the whole feature is about, and it takes no
+  /// wire value because the wire format is this package's business:
+  ///
+  /// - `false` (the default) — the viewer let go;
+  /// - `true` — the plugin released it;
+  /// - `null` — the engine named no reason, which is the third answer, and the
+  ///   one [TvKeyRelease.wasSynthetic] and [TvKeyRelease.wasUserRelease] both
+  ///   report false for.
+  ///
+  /// [reasonName] stands in for an engine newer than this package naming
+  /// something it has never heard of — the case [synthetic] cannot express,
+  /// because by definition there is no flag for it.
+  @visibleForTesting
+  void debugAnnounceKeyRelease(
+    LogicalKeyboardKey key, {
+    bool? synthetic = false,
+    String? reasonName,
+  }) {
+    assert(
+      reasonName == null || synthetic == false,
+      'reasonName $reasonName and synthetic $synthetic disagree',
+    );
+    final String? reason = reasonName ??
+        (synthetic == null
+            ? null
+            : synthetic
+                ? TvRemoteProtocol.releasedSynthetic
+                : TvRemoteProtocol.releasedUser);
+    final TvKeyOrigin? origin = _keyOrigins.remove(key.keyId);
+    _notifyKeyRelease(key.keyId, reason, origin);
   }
 
   Future<dynamic> _onTouchMessage(dynamic message) async {
@@ -1097,9 +1367,17 @@ class TvRemoteController {
       // every time, and the app's handler for it is dead for the life of the
       // process. A screen that stops responding is worse than a guarantee
       // that lapses.
-      _keyOrigins.remove(keyId);
-      _notifyKeyRelease(keyId, message[TvRemoteProtocol.fieldReleased]);
-      if (down != false) {
+      final TvKeyOrigin? origin = _keyOrigins.remove(keyId);
+      if (down == false) {
+        _notifyKeyRelease(
+            keyId, message[TvRemoteProtocol.fieldReleased], origin);
+      } else {
+        // Dropping the entry on *any* non-true `down` is deliberate, but
+        // announcing a release on one is not: `false` is the up marker this
+        // protocol defines, and anything else is a message this version cannot
+        // read. Native writing `@(1)` instead of `@YES` is one character and sends
+        // every key *down* down this branch, so firing release listeners on it
+        // commits a hold at the instant it begins.
         _reportMalformedAnnouncement(TvRemoteProtocol.fieldDown, down);
       }
       return;
@@ -1132,24 +1410,50 @@ class TvRemoteController {
   /// Tell every release listener that [keyId] came up, and why.
   ///
   /// Called from the same branch that drops the origin, so the two can never
-  /// disagree about whether a key was released. A non-string reason is passed
-  /// through as null rather than reported: `wasSynthetic` reads false for it,
-  /// which is the fail-open direction, and the malformed-`down` report in the
-  /// caller already covers a message this broken.
-  void _notifyKeyRelease(int keyId, Object? reason) {
+  /// disagree about whether a key was released.
+  ///
+  /// `wasSynthetic` still reads false for an unreadable reason — the fail-open
+  /// direction — but the reason is now reported, which it was not. The caller's
+  /// malformed-`down` report never covered it: `down` is *legitimately* false
+  /// on an up, so that branch cannot fire for a well-formed release carrying a
+  /// broken reason. Reported above the empty-listener check, or the drift goes
+  /// unnoticed in any app that has not registered a listener yet.
+  void _notifyKeyRelease(int keyId, Object? reason, TvKeyOrigin? origin) {
+    if (reason != null && reason is! String) {
+      _reportMalformedAnnouncement(TvRemoteProtocol.fieldReleased, reason);
+    }
     if (_keyReleaseListeners.isEmpty) {
       return;
     }
     final TvKeyRelease release = TvKeyRelease(
       key: LogicalKeyboardKey(keyId),
       reasonName: reason is String ? reason : null,
+      origin: origin,
     );
     // Iterate over a snapshot — a listener that calls addKeyReleaseListener or
     // removeKeyReleaseListener from inside the callback would otherwise mutate
-    // the list being walked. The same reason addRawListener's fan-out does it.
+    // the list being walked. Wrap each call so one bad listener cannot poison
+    // the rest: both other fan-outs in this file do, and this one had copied
+    // the snapshot without the guard. A listener that throws here is the likely
+    // case rather than the unlikely one, because a synthetic release arrives
+    // exactly when a view is going away — which is when `setState` after
+    // `dispose` happens.
     for (final TvKeyReleaseListener listener
         in List.of(_keyReleaseListeners)) {
-      listener(release);
+      try {
+        listener(release);
+      } catch (error, stack) {
+        FlutterError.reportError(FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'flutter_tvos',
+          context: ErrorDescription(
+            'while dispatching a key release (${release.key.debugName}, '
+            'reason: ${release.reasonName}). Listeners registered after this '
+            'one still ran.',
+          ),
+        ));
+      }
     }
   }
 
@@ -1162,10 +1466,12 @@ class TvRemoteController {
   /// like an app with no remote handling at all. Six months later the only
   /// thing a debugger needs is the field and the type that arrived in it.
   void _reportMalformedAnnouncement(String field, Object? value) {
-    if (_malformedAnnouncementReported) {
+    // Per field, not per controller. One latch meant a malformed `logical` at
+    // startup consumed the report, and a later stream of malformed `source`
+    // values — a different disagreement with a different fix — said nothing.
+    if (!_malformedFieldsReported.add(field)) {
       return;
     }
-    _malformedAnnouncementReported = true;
     FlutterError.reportError(FlutterErrorDetails(
       exception: StateError('TV remote key announcement carries an unreadable '
           '`$field`: ${value.runtimeType} ($value)'),

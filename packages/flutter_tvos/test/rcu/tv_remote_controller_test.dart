@@ -1601,8 +1601,7 @@ void main() {
       });
     });
 
-    test('a malformed reply states nothing rather than inventing a version',
-        () {
+    test('an unreadable version does not cost the capabilities beside it', () {
       fakeAsync((async) {
         mockConfigureReply(() => <String, Object?>{
               'protocol': 'one',
@@ -1612,10 +1611,77 @@ void main() {
         TvRemoteController.instance.debugInit();
         async.elapse(const Duration(milliseconds: 300));
 
+        // Rejecting the whole reply here meant an engine that visibly announces
+        // was reported as announcing nothing — permanently, and silently, which
+        // sent every app on it down the degraded path. The version is the part
+        // of this reply nothing is supposed to branch on, so it is the part
+        // that gets dropped.
+        expect(TvRemoteController.instance.announcesKeySources, isTrue);
+        expect(TvRemoteController.instance.capabilities?.protocolVersion, isNull);
+      });
+    });
+
+    test('an unreadable version is reported, not swallowed', () {
+      final errors = <FlutterErrorDetails>[];
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = previousOnError);
+
+      fakeAsync((async) {
+        mockConfigureReply(() => <String, Object?>{
+              'protocol': 'one',
+              'features': <String>['keySources'],
+            });
+
+        TvRemoteController.instance.debugInit();
+        async.elapse(const Duration(milliseconds: 300));
+      });
+
+      expect(errors, hasLength(1));
+      expect(errors.single.exception.toString(), contains('protocol'));
+      expect(errors.single.library, 'flutter_tvos');
+    });
+
+    test('a reply that is not a map states nothing, and says so', () {
+      final errors = <FlutterErrorDetails>[];
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = previousOnError);
+
+      fakeAsync((async) {
+        mockConfigureReply(() => 'not a map');
+
+        TvRemoteController.instance.debugInit();
+        async.elapse(const Duration(milliseconds: 300));
+
         expect(TvRemoteController.instance.capabilities, isNull);
         expect(TvRemoteController.instance.announcesKeySources, isFalse,
-            reason: 'the handshake still landed; the reply was unreadable');
+            reason: 'the handshake landed; the reply was unreadable');
       });
+
+      expect(errors, hasLength(1));
+      expect(errors.single.library, 'flutter_tvos');
+    });
+
+    test('an engine that replies nothing is not reported as malformed', () {
+      final errors = <FlutterErrorDetails>[];
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = previousOnError);
+
+      fakeAsync((async) {
+        mockConfigureReply(() => null);
+
+        TvRemoteController.instance.debugInit();
+        async.elapse(const Duration(milliseconds: 300));
+
+        expect(TvRemoteController.instance.announcesKeySources, isFalse);
+      });
+
+      // An engine older than the reply is the documented normal path, not a
+      // disagreement. Reporting it would cry wolf on every build that predates
+      // the field.
+      expect(errors, isEmpty);
     });
 
     test('one unreadable feature name does not cost the others', () {
@@ -1748,6 +1814,143 @@ void main() {
 
       expect(order, <String>['first'],
           reason: 'the listener added mid-callback must not run for this one');
+    });
+
+    test('a throwing listener does not starve the ones after it', () async {
+      // The likely case, not the unlikely one: a synthetic release arrives
+      // exactly when a view is going away, which is when `setState` after
+      // `dispose` happens. Both sibling fan-outs guard against it; this one had
+      // copied their snapshot without their try/catch, so the *live* screen
+      // stopped hearing releases because a leaked one threw first.
+      final errors = <FlutterErrorDetails>[];
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = previousOnError);
+
+      final heard = <String>[];
+      TvRemoteController.instance.debugInit();
+      TvRemoteController.instance.addKeyReleaseListener((TvKeyRelease r) {
+        heard.add('first');
+        throw StateError('setState() called after dispose()');
+      });
+      TvRemoteController.instance
+          .addKeyReleaseListener((TvKeyRelease r) => heard.add('second'));
+
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight, released: 'synthetic');
+
+      expect(heard, <String>['first', 'second']);
+      expect(errors, hasLength(1));
+      expect(errors.single.library, 'flutter_tvos',
+          reason: 'unguarded it surfaces as the services library instead, '
+              'which names neither this package nor the key');
+    });
+
+    test('a down that is not literally true announces no release', () async {
+      // `@(1)` instead of `@YES` on the native side is one character, and JSON
+      // writes the two differently. Treated as "not true", every key *down*
+      // fired the release listeners, so a hold committed at the instant it
+      // began. The entry is still dropped — that half was right.
+      final errors = <FlutterErrorDetails>[];
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = previousOnError);
+
+      final releases = <TvKeyRelease>[];
+      TvRemoteController.instance.debugInit();
+      TvRemoteController.instance.addKeyReleaseListener(releases.add);
+
+      await _sendTouch({
+        'type': 'key',
+        'logical': LogicalKeyboardKey.arrowRight.keyId,
+        'down': 1,
+        'source': 'swipe',
+      });
+
+      expect(releases, isEmpty);
+      expect(TvRemoteController.instance.sourceOf(LogicalKeyboardKey.arrowRight),
+          isNull);
+      expect(errors, hasLength(1));
+      expect(errors.single.exception.toString(), contains('down'));
+    });
+
+    test('a reason of the wrong type is reported, not just tolerated',
+        () async {
+      // `wasSynthetic` still reads false — fail open, as decided — but the two
+      // ends disagreeing about the format is worth saying. The malformed-`down`
+      // report cannot cover it: `down` is legitimately false on an up.
+      final errors = <FlutterErrorDetails>[];
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = previousOnError);
+
+      final releases = <TvKeyRelease>[];
+      TvRemoteController.instance.debugInit();
+      TvRemoteController.instance.addKeyReleaseListener(releases.add);
+
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight, released: 7);
+
+      expect(releases.single.wasSynthetic, isFalse);
+      expect(releases.single.wasUserRelease, isFalse,
+          reason: 'neither — nobody said, and that is a third answer');
+      expect(errors, hasLength(1));
+      expect(errors.single.exception.toString(), contains('released'));
+    });
+
+    test('wasUserRelease is not the negation of wasSynthetic', () async {
+      // Three answers, and an app must be able to tell them apart: the viewer
+      // did it, the plugin did it, nobody said. Writing `reasonName != 'user'`
+      // by hand — the obvious phrasing — reads true for every engine older than
+      // the field and makes the hold never complete.
+      final releases = <TvKeyRelease>[];
+      TvRemoteController.instance.debugInit();
+      TvRemoteController.instance.addKeyReleaseListener(releases.add);
+
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight);
+
+      expect(releases.single.wasSynthetic, isFalse);
+      expect(releases.single.wasUserRelease, isFalse);
+    });
+
+    test('the release carries the origin the hold began with', () async {
+      // The entry is dropped in the same breath as the release is delivered, so
+      // `originOf` answers null inside a listener. "Complete the hold only if it
+      // began as a deliberate click" needs both halves at once, and this is the
+      // only place it can get them.
+      final releases = <TvKeyRelease>[];
+      TvRemoteController.instance.debugInit();
+      TvRemoteController.instance.addKeyReleaseListener(releases.add);
+
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight, released: 'user');
+
+      expect(releases.single.origin?.source, TvKeySource.swipe);
+      expect(releases.single.origin?.touchInFlight, isTrue);
+      expect(
+          TvRemoteController.instance.originOf(LogicalKeyboardKey.arrowRight),
+          isNull,
+          reason: 'which is exactly why the event has to carry it');
+    });
+
+    test('the returned disposer removes the listener', () async {
+      // Removal is by closure identity, so an app that passes a lambda to add
+      // and a different lambda spelling the same thing to remove leaks the
+      // first one silently. The disposer cannot be mismatched.
+      final releases = <TvKeyRelease>[];
+      TvRemoteController.instance.debugInit();
+      final remove =
+          TvRemoteController.instance.addKeyReleaseListener(releases.add);
+
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight, released: 'user');
+      remove();
+      await announceDown(LogicalKeyboardKey.arrowLeft);
+      await announceUp(LogicalKeyboardKey.arrowLeft, released: 'user');
+
+      expect(releases, hasLength(1));
+      expect(releases.single.key, LogicalKeyboardKey.arrowRight);
     });
 
     test('debugReset forgets release listeners', () async {

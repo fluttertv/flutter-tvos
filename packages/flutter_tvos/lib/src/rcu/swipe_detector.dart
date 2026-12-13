@@ -101,7 +101,11 @@ class SwipeEvent {
   final TvDirection direction;
 
   /// Magnitude of the motion that triggered this event, in the same
-  /// normalized `[-1, 1]` coordinate space as the input.
+  /// normalized coordinate space as the input, `-1` to `1`.
+  ///
+  /// Spelled out rather than bracketed: dartdoc reads square brackets as a
+  /// reference even inside backticks, so the interval notation shipped as an
+  /// unresolved-reference warning on every build.
   final double magnitude;
 
   /// `true` if the magnitude crossed `fastThreshold` — caller may want
