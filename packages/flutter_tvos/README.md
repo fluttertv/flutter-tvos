@@ -498,13 +498,22 @@ told about a release the viewer made:
 - VoiceOver or Switch Control coming on mid-drag and taking the touch surface;
 - UIKit cancelling the gesture — Siri, a system overlay, the screen saver, the
   gesture losing to another recognizer, or an embedded platform view taking
-  the touch.
+  the touch;
+- the app going to the background, which releases every key still held.
 
 A hold-to-seek or a press-and-hold progress ring that commits on the up
 therefore commits one the viewer never confirmed.
 
-Whether *backgrounding* specifically cancels an open press or ends it normally
-is not established here, and this package does not claim either way.
+*Backgrounding* is the one on that list with a measurement behind it. With an arrow
+held, tvOS released it 7.2 seconds before the key was physically let go — at
+`AppLifecycleState.inactive`, a full second before `hidden` and `paused`, so an
+app is told the key is up while it is still on screen. The release carried the
+synthetic reason rather than the viewer's, which is what lets a listener tell
+the two apart.
+
+Measured on the tvOS 18.5 Simulator (Apple TV 4K, 3rd generation) with the key
+driven as a directional press. A swipe-driven arrow reaches the key through a
+different path in this plugin and has not been measured.
 
 `addKeyReleaseListener` is the seam that can say which it was. It has to be a
 callback and not a lookup: native announces an up *after* the key event, so a

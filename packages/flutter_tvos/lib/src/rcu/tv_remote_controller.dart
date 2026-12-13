@@ -1041,9 +1041,11 @@ class TvRemoteController {
   /// exactly like a release the viewer made. A hold-to-seek that commits on the
   /// up therefore commits a seek nobody asked for.
   ///
-  /// Backgrounding is deliberately not in that list. Whether tvOS cancels an
-  /// open press or ends it normally is not established here, and an earlier
-  /// version of this doc named it as the headline case on no evidence.
+  /// Backgrounding belongs in that list as well: tvOS releases every key still
+  /// held at `AppLifecycleState.inactive` — a second before the app stops being
+  /// visible — and marks the release as one the viewer did not make. Measured
+  /// on the tvOS 18.5 Simulator with a directional press; a swipe-driven arrow
+  /// takes a different path here and has not been measured.
   ///
   /// ```dart
   /// TvRemoteController.instance.addKeyReleaseListener((TvKeyRelease release) {
