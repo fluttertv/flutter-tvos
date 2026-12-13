@@ -463,6 +463,71 @@ Not "not a swipe":
 Decide deliberately what a screen does with `null`. Treating it as one
 particular source is how the accidental-touch bug comes back.
 
+#### Which of the two silences is it?
+
+`null` from `sourceOf` covers both "this key was not ours" and "this engine
+never announces at all", and on a mixed engine fleet those need different
+behaviour. `announcesKeySources` separates them, and has three states on
+purpose:
+
+```dart
+switch (TvRemoteController.instance.announcesKeySources) {
+  case null:   // the handshake has not landed; conclude nothing yet
+  case false:  // this engine never announces; fall back for good
+  case true:   // it does, so a null means what this section says
+}
+```
+
+`capabilities` carries the detail — the protocol version and the feature names
+the engine gave, verbatim. Prefer the feature names to a version comparison: a
+version asks "is this engine new enough", which stops being the right question
+the first time one capability ships without another.
+
+#### Completing a held action
+
+Do not complete a hold on the raw `KeyUpEvent`. Detaching a view controller and
+assistive navigation taking the touch surface mid-drag both release every key
+still held, and Flutter is told about those exactly as it is told about a
+release the viewer made. A hold-to-seek or a press-and-hold progress ring that
+commits on the up therefore commits one the viewer never confirmed — when the
+app goes to the background, or when VoiceOver comes on mid-gesture.
+
+`addKeyReleaseListener` is the seam that can say which it was. It has to be a
+callback and not a lookup: native announces an up *after* the key event, so a
+`KeyUpEvent` handler can still read the origin, and the reason arrives one
+message later.
+
+```dart
+late final TvKeyReleaseListener _listener;
+
+@override
+void initState() {
+  super.initState();
+  _listener = (TvKeyRelease release) {
+    if (release.key != LogicalKeyboardKey.arrowRight) return;
+    if (release.wasSynthetic) {
+      _abandonSeek();   // the input was taken away mid-hold
+    } else {
+      _commitSeek();    // the viewer let go
+    }
+  };
+  TvRemoteController.instance.addKeyReleaseListener(_listener);
+}
+
+@override
+void dispose() {
+  TvRemoteController.instance.removeKeyReleaseListener(_listener);
+  super.dispose();
+}
+```
+
+`wasSynthetic` is `false` for a release the viewer made and also `false` for
+anything this version cannot name, including an engine that sends no reason at
+all. That asymmetry is deliberate: a hold that completes when it should not is
+one wrong action, but a hold that can never complete is a screen that looks
+dead. Check `capabilities?.announcesReleaseReason` if you need to know which
+silence you are looking at.
+
 #### Testing it in your app
 
 Drive `debugAnnounceKeySource` rather than crafting a channel message: the wire
