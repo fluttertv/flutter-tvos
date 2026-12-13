@@ -471,10 +471,14 @@ behaviour. `announcesKeySources` separates them, and has three states on
 purpose:
 
 ```dart
-switch (TvRemoteController.instance.announcesKeySources) {
-  case null:   // the handshake has not landed; conclude nothing yet
-  case false:  // this engine never announces; fall back for good
-  case true:   // it does, so a null means what this section says
+final bool? announces = TvRemoteController.instance.announcesKeySources;
+if (announces == null) {
+  // The handshake has not landed. Conclude nothing from a null source yet.
+} else if (!announces) {
+  // This engine never announces, and never will. Fall back for good —
+  // raising `continuousSwipeMoveThreshold` is the blunt alternative below.
+} else {
+  // It announces, so a null source means one of the three things above.
 }
 ```
 
