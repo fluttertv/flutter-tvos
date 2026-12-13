@@ -257,18 +257,37 @@ final class TvKeySource {
 /// Read it with [TvRemoteController.originOf]. [TvRemoteController.sourceOf]
 /// is the common half of this and answers the same question as [source].
 final class TvKeyOrigin {
-  /// Both halves of what native reported. Either may be null, and they mean
-  /// different things when they are — see each.
-  const TvKeyOrigin({required this.source, required this.touchInFlight});
+  /// What native reported. Either may be null, and they mean different things
+  /// when they are — see each.
+  const TvKeyOrigin({required this.sourceName, required this.touchInFlight});
+
+  /// The name native gave the source, verbatim, or null if it named none.
+  ///
+  /// [source] is this resolved against the sources this version knows, and is
+  /// what almost every app wants. Reach for the raw name in the one case
+  /// [source] cannot serve: an engine newer than the package named a source
+  /// this version has never heard of, [source] is null, and the only way to
+  /// find out *which* one — in a log, in field telemetry, in a bug report —
+  /// is to read what it actually said.
+  ///
+  /// Keeping it is the whole reason this is additive rather than breaking. The
+  /// alternative, discovered later, is minting an unknown [TvKeySource] from
+  /// the name: that flips [TvRemoteController.sourceOf] from null to non-null
+  /// and inverts every shipped `source != swipe` branch at once.
+  final String? sourceName;
 
   /// Where the key came from, or null when native named a source this version
   /// of the package does not know.
   ///
   /// Null here does not mean "no source": it means this package cannot name
-  /// it. [touchInFlight] is still answerable in that case, which is the point
-  /// of having both — an app can still tell a finger from a button under an
-  /// engine newer than itself.
-  final TvKeySource? source;
+  /// it. [sourceName] still says what native called it, and [touchInFlight] is
+  /// still answerable — which is the point of having all three. An app can
+  /// still tell a finger from a button under an engine newer than itself, and
+  /// can still report what it saw.
+  ///
+  /// Derived rather than stored, so an origin whose [source] disagrees with
+  /// its [sourceName] cannot be constructed at all.
+  TvKeySource? get source => TvKeySource._fromWire(sourceName);
 
   /// Whether a touch was in flight on the remote's surface when the key was
   /// made — null when native said nothing, or said something this version
@@ -297,19 +316,120 @@ final class TvKeyOrigin {
   /// place.
   final bool? touchInFlight;
 
+  // Over the raw name, not the resolved source: two origins native named
+  // differently are different origins even where this version resolves both
+  // to null. Comparing the resolved value would make every unknown source
+  // equal to every other one.
   @override
   bool operator ==(Object other) =>
       other is TvKeyOrigin &&
-      other.source == source &&
+      other.sourceName == sourceName &&
       other.touchInFlight == touchInFlight;
 
   @override
-  int get hashCode => Object.hash(source, touchInFlight);
+  int get hashCode => Object.hash(sourceName, touchInFlight);
+
+  @override
+  String toString() => 'TvKeyOrigin(source: ${source ?? sourceName}, '
+      'touchInFlight: $touchInFlight)';
+}
+
+/// What the engine underneath this package can do, as it answered the
+/// `configure` handshake.
+///
+/// Read it with [TvRemoteController.capabilities]. Its reason for existing is
+/// narrow and important: without it, [TvRemoteController.sourceOf] returning
+/// null cannot be told apart from an engine that never announces provenance at
+/// all. An app shipping against a mixed fleet would have to assume the worse of
+/// the two for every engine, and degrade the ones that work.
+///
+/// Only the producer can answer this, and only in a handshake the package
+/// already performs: an engine built without the reply can never be taught to
+/// send one.
+final class TvRemoteCapabilities {
+  /// Usually read, not constructed. Public so an app's own tests can state the
+  /// engine they are pretending to run on.
+  const TvRemoteCapabilities({
+    required this.protocolVersion,
+    required this.features,
+  });
+
+  /// Goes up when the wire changes in a way a consumer must notice.
+  ///
+  /// Compare [features] instead wherever you can: a version comparison asks
+  /// "is this engine new enough", which stops being the right question the
+  /// moment one capability ships without another.
+  final int protocolVersion;
+
+  /// The capabilities this engine named, verbatim.
+  ///
+  /// Kept as raw strings for the same reason [TvKeyOrigin.sourceName] is: a
+  /// newer engine can name one this version has never heard of, and an app
+  /// should be able to report what it saw.
+  final Set<String> features;
+
+  /// Whether this engine announces where a key came from at all.
+  bool get announcesKeySources =>
+      features.contains(TvRemoteProtocol.featureKeySources);
+
+  /// Whether its announcements carry [TvKeyOrigin.touchInFlight].
+  bool get announcesKeyActuation =>
+      features.contains(TvRemoteProtocol.featureKeyActuation);
+
+  /// Whether its ups say why the key was released. See
+  /// [TvRemoteController.addKeyReleaseListener].
+  bool get announcesReleaseReason =>
+      features.contains(TvRemoteProtocol.featureReleaseReason);
+
+  @override
+  String toString() => 'TvRemoteCapabilities(protocol: $protocolVersion, '
+      'features: ${features.join(', ')})';
+}
+
+/// A key this plugin had announced has been released, and why.
+///
+/// Delivered to [TvRemoteController.addKeyReleaseListener] rather than read
+/// back from a lookup, because the reason is not available while the matching
+/// `KeyUpEvent` handler runs: native announces an up *after* the key event, so
+/// that a handler asking what the release came from can still read the entry.
+/// The reason therefore arrives one message later, and a listener is the only
+/// seam that can carry it.
+///
+/// This is the seam a screen should gate a held action on. An app that commits
+/// a hold-to-seek or completes a press-and-hold ring on the raw `KeyUpEvent`
+/// commits it when the view controller goes away or when assistive navigation
+/// takes the touch surface mid-drag — neither of which the viewer did.
+final class TvKeyRelease {
+  /// Usually read, not constructed. Public so an app's own tests can state a
+  /// release without crafting a wire message.
+  const TvKeyRelease({required this.key, required this.reasonName});
+
+  /// The key that came up.
+  final LogicalKeyboardKey key;
+
+  /// What native called the reason, verbatim, or null if it named none —
+  /// which is what an engine older than this field does.
+  final String? reasonName;
+
+  /// Whether nothing the user did ended this hold.
+  ///
+  /// False for a release the user made, and false for anything this version
+  /// cannot name, including an engine that says nothing. That asymmetry is
+  /// deliberate and is the safe direction: a hold that completes when it
+  /// should not is a wrong action, but a hold that can never complete is a
+  /// screen that looks dead, which is worse. Check
+  /// [TvRemoteCapabilities.announcesReleaseReason] if an app needs to know
+  /// which of the two silences it is looking at.
+  bool get wasSynthetic => reasonName == TvRemoteProtocol.releasedSynthetic;
 
   @override
   String toString() =>
-      'TvKeyOrigin(source: $source, touchInFlight: $touchInFlight)';
+      'TvKeyRelease(${key.debugName ?? key.keyId}, reason: $reasonName)';
 }
+
+/// Signature for key-release listeners. See
+/// [TvRemoteController.addKeyReleaseListener].
+typedef TvKeyReleaseListener = void Function(TvKeyRelease release);
 
 /// Signature for raw touch event listeners.
 typedef TvRemoteTouchListener = void Function(TvRemoteTouchEvent event);
@@ -387,6 +507,13 @@ class TvRemoteController {
   SwipeDetector? _cachedSwipe;
   final _rawListeners = <TvRemoteTouchListener>[];
   final _swipeListeners = <SwipeListener>[];
+  final _keyReleaseListeners = <TvKeyReleaseListener>[];
+
+  /// What the engine answered the handshake with, or null if it answered
+  /// nothing — which is what every engine built before the reply existed does.
+  /// Distinguishing that from "the handshake has not landed yet" is what
+  /// [_configEverAcknowledged] is for; see [announcesKeySources].
+  TvRemoteCapabilities? _capabilities;
 
   /// What produced each key the native plugin currently holds down, keyed on
   /// [LogicalKeyboardKey.keyId].
@@ -456,6 +583,8 @@ class TvRemoteController {
     TvRemoteChannels.touches.setMessageHandler(null);
     _rawListeners.clear();
     _swipeListeners.clear();
+    _keyReleaseListeners.clear();
+    _capabilities = null;
     _cachedSwipe?.onEnd();
     _cachedSwipe = null;
     _keyOrigins.clear();
@@ -535,10 +664,17 @@ class TvRemoteController {
         return;
       }
       try {
-        await TvRemoteChannels.button.invokeMethod<void>(
+        final Object? reply = await TvRemoteChannels.button.invokeMethod<Object?>(
           TvRemoteProtocol.methodConfigure,
           _config.toMap(),
         );
+        // An engine older than the capability reply answers null here, and that
+        // is a legitimate answer rather than a failure: the handshake still
+        // happened, which is the part the retry loop cares about. Parsing it
+        // leaves `_capabilities` null, and the pair of that with an
+        // acknowledged handshake is precisely how `announcesKeySources` reports
+        // "this engine never announces" rather than "ask again later".
+        _capabilities = _capabilitiesFromReply(reply);
         // Native opens its touches channel on this call, and that is what the
         // failure report below is really about.
         _configEverAcknowledged = true;
@@ -622,6 +758,101 @@ class TvRemoteController {
   }
 
   /// Register a listener that receives every raw touchpad event.
+  /// What the engine underneath this app can do, or null if it has not said.
+  ///
+  /// Null has two causes and they are not the same: the handshake has not
+  /// completed yet, or it completed against an engine built before the reply
+  /// existed. [announcesKeySources] answers the question most screens actually
+  /// have without making them tell the two apart.
+  TvRemoteCapabilities? get capabilities => _capabilities;
+
+  /// Whether this engine announces where a key came from — null while that is
+  /// still unknown.
+  ///
+  /// Three states, because collapsing them is the mistake this exists to
+  /// prevent:
+  ///
+  ///  * **null** — the `configure` handshake has not completed. Nothing can be
+  ///    concluded from [sourceOf] returning null yet.
+  ///  * **false** — the handshake completed against an engine that does not
+  ///    announce provenance. [sourceOf] will answer null for every key for the
+  ///    life of the process, and a screen that needs the distinction has to
+  ///    fall back rather than wait.
+  ///  * **true** — it announces. A null from [sourceOf] then means what its
+  ///    own documentation says: this plugin did not produce that key, or the
+  ///    key is no longer held.
+  ///
+  /// Without this an app shipping against a mixed engine fleet has to assume
+  /// the worst for all of them, which degrades the engines that work.
+  bool? get announcesKeySources {
+    if (_capabilities != null) {
+      return _capabilities!.announcesKeySources;
+    }
+    return _configEverAcknowledged ? false : null;
+  }
+
+  /// Read the `configure` reply, tolerating everything an older or newer
+  /// engine might put there.
+  ///
+  /// Returns null for an engine that replied nothing, and for a reply this
+  /// version cannot make sense of — in both cases the honest answer is "no
+  /// capabilities stated", and inventing a protocol version from a malformed
+  /// reply would be worse than admitting it.
+  static TvRemoteCapabilities? _capabilitiesFromReply(Object? reply) {
+    if (reply is! Map) {
+      return null;
+    }
+    final Object? protocol = reply[TvRemoteProtocol.replyProtocol];
+    // `num` and not `int`: this crosses JSONMethodCodec, which is free to hand
+    // back 1.0 for a whole number — the same trap the logical key id hit, where
+    // reading only `int` disabled the feature wholesale on some runtimes.
+    if (protocol is! num || protocol != protocol.roundToDouble()) {
+      return null;
+    }
+    final Object? features = reply[TvRemoteProtocol.replyFeatures];
+    if (features is! List) {
+      return null;
+    }
+    return TvRemoteCapabilities(
+      protocolVersion: protocol.toInt(),
+      // Non-string entries are dropped rather than rejecting the whole reply:
+      // one unreadable name must not cost an app the capabilities that did
+      // arrive intact.
+      features: features.whereType<String>().toSet(),
+    );
+  }
+
+  /// Be told when a key this plugin announced is released, and why.
+  ///
+  /// Gate a held action on this rather than on the raw `KeyUpEvent`. Both
+  /// `-detach` and assistive navigation taking the touch surface release every
+  /// key still held, announced to Flutter exactly like a release the viewer
+  /// made — so a hold-to-seek that commits on the up commits a seek nobody
+  /// asked for, and a press-and-hold ring completes on a backgrounded app.
+  ///
+  /// ```dart
+  /// TvRemoteController.instance.addKeyReleaseListener((TvKeyRelease release) {
+  ///   if (release.key != LogicalKeyboardKey.arrowRight) return;
+  ///   if (release.wasSynthetic) {
+  ///     abandonSeek();   // the input was taken away mid-hold
+  ///   } else {
+  ///     commitSeek();    // the viewer let go
+  ///   }
+  /// });
+  /// ```
+  ///
+  /// Fires once per real up, just after the key event. An up for a key nothing
+  /// holds is never announced, so this does not fire for it. Pair it with
+  /// [removeKeyReleaseListener]; [debugReset] clears the list.
+  void addKeyReleaseListener(TvKeyReleaseListener listener) {
+    _keyReleaseListeners.add(listener);
+  }
+
+  /// Stop being told. Removing a listener that was never added does nothing.
+  void removeKeyReleaseListener(TvKeyReleaseListener listener) {
+    _keyReleaseListeners.remove(listener);
+  }
+
   void addRawListener(TvRemoteTouchListener listener) {
     _rawListeners.add(listener);
   }
@@ -714,9 +945,20 @@ class TvRemoteController {
   /// ```
   @visibleForTesting
   void debugAnnounceKeySource(LogicalKeyboardKey key, TvKeySource? source,
-      {bool? touchInFlight}) {
-    _keyOrigins[key.keyId] =
-        TvKeyOrigin(source: source, touchInFlight: touchInFlight);
+      {bool? touchInFlight, String? sourceName}) {
+    // Passing both and having them disagree would state an origin native
+    // cannot produce, and the test built on it would prove nothing about this
+    // package. [sourceName] alone is how a test says "an engine newer than
+    // this package named something" — the case [source] cannot express,
+    // because by definition there is no constant for it.
+    assert(
+      source == null || sourceName == null || sourceName == source.name,
+      'source $source and sourceName $sourceName disagree',
+    );
+    _keyOrigins[key.keyId] = TvKeyOrigin(
+      sourceName: sourceName ?? source?.name,
+      touchInFlight: touchInFlight,
+    );
   }
 
   /// Test-only: stand in for native and announce that [key] was released.
@@ -856,6 +1098,7 @@ class TvRemoteController {
       // process. A screen that stops responding is worse than a guarantee
       // that lapses.
       _keyOrigins.remove(keyId);
+      _notifyKeyRelease(keyId, message[TvRemoteProtocol.fieldReleased]);
       if (down != false) {
         _reportMalformedAnnouncement(TvRemoteProtocol.fieldDown, down);
       }
@@ -873,14 +1116,41 @@ class TvRemoteController {
       return;
     }
     _keyOrigins[keyId] = TvKeyOrigin(
-      // Null when native named a source this version does not know. The entry
-      // is still recorded: dropping it would take the actuation with it, and
-      // that half still answers. Recording null also clears any stale source
-      // left by an earlier down, which is the half that must not persist.
-      source: TvKeySource._fromWire(source),
+      // Verbatim, including a name this version cannot resolve: the entry is
+      // recorded either way, because dropping it would take the actuation with
+      // it and that half still answers. Storing the name rather than the
+      // resolved source is what lets an app report which source a newer engine
+      // announced instead of only that it could not be named. Recording it
+      // also clears any stale source left by an earlier down, which is the
+      // half that must not persist.
+      sourceName: source as String?,
       touchInFlight:
           _touchInFlightFromWire(message[TvRemoteProtocol.fieldActuation]),
     );
+  }
+
+  /// Tell every release listener that [keyId] came up, and why.
+  ///
+  /// Called from the same branch that drops the origin, so the two can never
+  /// disagree about whether a key was released. A non-string reason is passed
+  /// through as null rather than reported: `wasSynthetic` reads false for it,
+  /// which is the fail-open direction, and the malformed-`down` report in the
+  /// caller already covers a message this broken.
+  void _notifyKeyRelease(int keyId, Object? reason) {
+    if (_keyReleaseListeners.isEmpty) {
+      return;
+    }
+    final TvKeyRelease release = TvKeyRelease(
+      key: LogicalKeyboardKey(keyId),
+      reasonName: reason is String ? reason : null,
+    );
+    // Iterate over a snapshot — a listener that calls addKeyReleaseListener or
+    // removeKeyReleaseListener from inside the callback would otherwise mutate
+    // the list being walked. The same reason addRawListener's fan-out does it.
+    for (final TvKeyReleaseListener listener
+        in List.of(_keyReleaseListeners)) {
+      listener(release);
+    }
   }
 
   /// Say once per controller that a key announcement could not be read.

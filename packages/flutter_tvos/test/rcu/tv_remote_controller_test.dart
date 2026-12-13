@@ -1429,7 +1429,7 @@ void main() {
         'actuation': 'touch',
       });
       expect(controller.originOf(LogicalKeyboardKey.select),
-          const TvKeyOrigin(source: TvKeySource.click, touchInFlight: true));
+          const TvKeyOrigin(sourceName: 'click', touchInFlight: true));
 
       await keyUp(LogicalKeyboardKey.select);
       await _sendTouch({
@@ -1440,7 +1440,7 @@ void main() {
         'actuation': 'mechanical',
       });
       expect(controller.originOf(LogicalKeyboardKey.select),
-          const TvKeyOrigin(source: TvKeySource.click, touchInFlight: false));
+          const TvKeyOrigin(sourceName: 'click', touchInFlight: false));
       expect(controller.sourceOf(LogicalKeyboardKey.select), TvKeySource.click,
           reason: 'the source is the same for both: that is the point');
     });
@@ -1487,8 +1487,12 @@ void main() {
       expect(controller.sourceOf(LogicalKeyboardKey.arrowDown), isNull,
           reason: 'naming it a source this version knows would be a lie');
       expect(controller.originOf(LogicalKeyboardKey.arrowDown),
-          const TvKeyOrigin(source: null, touchInFlight: false),
+          const TvKeyOrigin(sourceName: 'dictation', touchInFlight: false),
           reason: 'and the stale click must not survive underneath it');
+      expect(
+          controller.originOf(LogicalKeyboardKey.arrowDown)?.sourceName,
+          'dictation',
+          reason: 'an app that cannot act on it can still report what it was');
     });
 
     test('debugReset forgets what was held', () async {
@@ -1501,4 +1505,263 @@ void main() {
       expect(controller.sourceOf(LogicalKeyboardKey.arrowUp), isNull);
     });
   });
+
+  group('TvRemoteController engine capabilities', () {
+    // Three states, and the whole point is that they are three. Collapsing
+    // "not answered yet" into "announces nothing" makes every app wait
+    // forever on an old engine; collapsing it the other way makes an app
+    // trust a provenance answer it never received.
+
+    void mockConfigureReply(Object? Function() reply) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(TvRemoteChannels.button,
+              (MethodCall call) async {
+        return call.method == 'configure' ? reply() : null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(TvRemoteChannels.button, null);
+      });
+    }
+
+    test('nothing is known before the handshake lands', () {
+      fakeAsync((async) {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(TvRemoteChannels.button,
+                (MethodCall call) async {
+          throw MissingPluginException('not registered yet');
+        });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(TvRemoteChannels.button, null);
+        });
+
+        TvRemoteController.instance.debugInit();
+        async.elapse(const Duration(milliseconds: 300));
+
+        expect(TvRemoteController.instance.capabilities, isNull);
+        expect(TvRemoteController.instance.announcesKeySources, isNull,
+            reason: 'null means "cannot say yet", not "announces nothing"');
+      });
+    });
+
+    test('an engine that replies nothing is known to announce nothing', () {
+      fakeAsync((async) {
+        // What every engine built before the capability reply does.
+        mockConfigureReply(() => null);
+
+        TvRemoteController.instance.debugInit();
+        async.elapse(const Duration(milliseconds: 300));
+
+        expect(TvRemoteController.instance.capabilities, isNull);
+        expect(TvRemoteController.instance.announcesKeySources, isFalse,
+            reason: 'the handshake landed, so the silence is an answer');
+      });
+    });
+
+    test('a reply names what the engine can do', () {
+      fakeAsync((async) {
+        mockConfigureReply(() => <String, Object?>{
+              'protocol': 1,
+              'features': <String>[
+                'keySources',
+                'keyActuation',
+                'releaseReason',
+              ],
+            });
+
+        TvRemoteController.instance.debugInit();
+        async.elapse(const Duration(milliseconds: 300));
+
+        final TvRemoteCapabilities? caps =
+            TvRemoteController.instance.capabilities;
+        expect(caps, isNotNull);
+        expect(caps!.protocolVersion, 1);
+        expect(caps.announcesKeySources, isTrue);
+        expect(caps.announcesKeyActuation, isTrue);
+        expect(caps.announcesReleaseReason, isTrue);
+        expect(TvRemoteController.instance.announcesKeySources, isTrue);
+      });
+    });
+
+    test('a protocol version that arrives as a double is still read', () {
+      fakeAsync((async) {
+        // JSONMethodCodec is free to hand back 1.0 for a whole number, and did
+        // on some runtimes. Reading only `int` here would report every modern
+        // engine as announcing nothing — the same trap the logical key id hit.
+        mockConfigureReply(() => <String, Object?>{
+              'protocol': 1.0,
+              'features': <String>['keySources'],
+            });
+
+        TvRemoteController.instance.debugInit();
+        async.elapse(const Duration(milliseconds: 300));
+
+        expect(TvRemoteController.instance.capabilities?.protocolVersion, 1);
+      });
+    });
+
+    test('a malformed reply states nothing rather than inventing a version',
+        () {
+      fakeAsync((async) {
+        mockConfigureReply(() => <String, Object?>{
+              'protocol': 'one',
+              'features': <String>['keySources'],
+            });
+
+        TvRemoteController.instance.debugInit();
+        async.elapse(const Duration(milliseconds: 300));
+
+        expect(TvRemoteController.instance.capabilities, isNull);
+        expect(TvRemoteController.instance.announcesKeySources, isFalse,
+            reason: 'the handshake still landed; the reply was unreadable');
+      });
+    });
+
+    test('one unreadable feature name does not cost the others', () {
+      fakeAsync((async) {
+        mockConfigureReply(() => <String, Object?>{
+              'protocol': 1,
+              'features': <Object?>['keySources', 7, 'releaseReason'],
+            });
+
+        TvRemoteController.instance.debugInit();
+        async.elapse(const Duration(milliseconds: 300));
+
+        final TvRemoteCapabilities? caps =
+            TvRemoteController.instance.capabilities;
+        expect(caps?.announcesKeySources, isTrue);
+        expect(caps?.announcesReleaseReason, isTrue);
+        expect(caps?.announcesKeyActuation, isFalse);
+      });
+    });
+  });
+
+  group('TvRemoteController key release', () {
+    Future<void> announceDown(LogicalKeyboardKey key) => _sendTouch({
+          'type': 'key',
+          'logical': key.keyId,
+          'down': true,
+          'source': 'swipe',
+          'actuation': 'touch',
+        });
+
+    Future<void> announceUp(LogicalKeyboardKey key, {Object? released}) =>
+        _sendTouch({
+          'type': 'key',
+          'logical': key.keyId,
+          'down': false,
+          if (released != null) 'released': released,
+        });
+
+    test('a release the viewer made is not synthetic', () async {
+      final releases = <TvKeyRelease>[];
+      TvRemoteController.instance.debugInit();
+      TvRemoteController.instance.addKeyReleaseListener(releases.add);
+
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight, released: 'user');
+
+      expect(releases, hasLength(1));
+      expect(releases.single.key, LogicalKeyboardKey.arrowRight);
+      expect(releases.single.wasSynthetic, isFalse);
+      expect(releases.single.reasonName, 'user');
+    });
+
+    test('a release nothing the viewer did is synthetic', () async {
+      // The case the field exists for: -detach and assistive navigation taking
+      // the touch surface both release a key the viewer is still holding, and
+      // a hold-to-seek told only that the key came up commits a seek nobody
+      // asked for.
+      final releases = <TvKeyRelease>[];
+      TvRemoteController.instance.debugInit();
+      TvRemoteController.instance.addKeyReleaseListener(releases.add);
+
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight, released: 'synthetic');
+
+      expect(releases, hasLength(1));
+      expect(releases.single.wasSynthetic, isTrue);
+    });
+
+    test('an engine that says nothing reads as the viewer letting go',
+        () async {
+      // Fail open, deliberately: a hold that completes when it should not is
+      // one wrong action, but a hold that can never complete is a screen that
+      // looks dead for the life of the process.
+      final releases = <TvKeyRelease>[];
+      TvRemoteController.instance.debugInit();
+      TvRemoteController.instance.addKeyReleaseListener(releases.add);
+
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight);
+
+      expect(releases, hasLength(1));
+      expect(releases.single.reasonName, isNull);
+      expect(releases.single.wasSynthetic, isFalse);
+    });
+
+    test('a reason of the wrong type reads as the viewer letting go',
+        () async {
+      final releases = <TvKeyRelease>[];
+      TvRemoteController.instance.debugInit();
+      TvRemoteController.instance.addKeyReleaseListener(releases.add);
+
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight, released: 7);
+
+      expect(releases, hasLength(1));
+      expect(releases.single.reasonName, isNull);
+      expect(releases.single.wasSynthetic, isFalse);
+    });
+
+    test('a removed listener stops hearing about releases', () async {
+      final releases = <TvKeyRelease>[];
+      void listener(TvKeyRelease r) => releases.add(r);
+      TvRemoteController.instance.debugInit();
+      TvRemoteController.instance.addKeyReleaseListener(listener);
+
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight, released: 'user');
+      TvRemoteController.instance.removeKeyReleaseListener(listener);
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight, released: 'synthetic');
+
+      expect(releases, hasLength(1),
+          reason: 'only the release before the removal');
+    });
+
+    test('a listener that adds another from inside the callback is safe',
+        () async {
+      // Iterating the live list would throw here. The fan-out walks a snapshot
+      // for the same reason addRawListener's does.
+      final order = <String>[];
+      TvRemoteController.instance.debugInit();
+      TvRemoteController.instance.addKeyReleaseListener((TvKeyRelease r) {
+        order.add('first');
+        TvRemoteController.instance
+            .addKeyReleaseListener((TvKeyRelease r) => order.add('second'));
+      });
+
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight, released: 'user');
+
+      expect(order, <String>['first'],
+          reason: 'the listener added mid-callback must not run for this one');
+    });
+
+    test('debugReset forgets release listeners', () async {
+      final releases = <TvKeyRelease>[];
+      TvRemoteController.instance.debugInit();
+      TvRemoteController.instance.addKeyReleaseListener(releases.add);
+      TvRemoteController.instance.debugReset();
+      TvRemoteController.instance.debugInit();
+
+      await announceDown(LogicalKeyboardKey.arrowRight);
+      await announceUp(LogicalKeyboardKey.arrowRight, released: 'synthetic');
+
+      expect(releases, isEmpty);
+    });
+  });
+
 }

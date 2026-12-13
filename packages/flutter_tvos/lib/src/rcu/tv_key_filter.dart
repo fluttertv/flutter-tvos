@@ -58,27 +58,51 @@ abstract final class TvKeyFilter {
     FocusOnKeyEventCallback onKeyEvent,
   ) {
     return where(
-      (TvKeyOrigin? origin) => origin?.source != TvKeySource.swipe,
+      (TvKeyOrigin? origin, KeyEvent event) =>
+          origin?.source != TvKeySource.swipe,
       onKeyEvent,
     );
   }
 
-  /// Passes a key to [onKeyEvent] only when [test] accepts its origin.
+  /// Passes a key to [onKeyEvent] only when [test] accepts it.
   ///
-  /// [test] is given null for a key this plugin did not announce, and a
-  /// [TvKeyOrigin] whose `source` is null for one it announced under a name
-  /// this version of the package does not know — the second still reports
-  /// [TvKeyOrigin.touchInFlight], which is usually the question being asked.
+  /// [test] receives the origin and the event, because on this remote almost
+  /// no useful filter can be written from the origin alone. One physical
+  /// surface produces several kinds of input: a click near the edge of the
+  /// touch pad arrives as a horizontal arrow, Select arrives as `enter` from
+  /// both the pad and a game controller, and Menu arrives as `goBack` on
+  /// recent engines and `escape` on older ones. A screen that wants to ignore
+  /// swipe-derived arrows while still accepting a swipe-derived Select — the
+  /// ordinary shape of the accidental-actuation fix — needs to know which key
+  /// it is judging.
   ///
-  /// The origin is read at the moment the key is delivered, which is why this
-  /// has to be a wrapper and not a filtered stream: the entry it reads is
-  /// dropped when the key comes up.
+  /// The origin is null for a key this plugin did not announce, and has a null
+  /// `source` for one it announced under a name this version of the package
+  /// does not know. The second still reports [TvKeyOrigin.touchInFlight] and
+  /// [TvKeyOrigin.sourceName], which is usually the question being asked.
+  ///
+  /// Both are read at the moment the key is delivered, which is why this has to
+  /// be a wrapper and not a filtered stream: the entry it reads is dropped when
+  /// the key comes up.
+  ///
+  /// ```dart
+  /// // Ignore a swipe that drifted into an arrow, but never a deliberate
+  /// // Select, however it was actuated.
+  /// TvKeyFilter.where(
+  ///   (TvKeyOrigin? origin, KeyEvent event) =>
+  ///       origin?.source != TvKeySource.swipe ||
+  ///       !TvKeys.directional.contains(event.logicalKey),
+  ///   myHandler,
+  /// )
+  /// ```
   static FocusOnKeyEventCallback where(
-    bool Function(TvKeyOrigin? origin) test,
+    bool Function(TvKeyOrigin? origin, KeyEvent event) test,
     FocusOnKeyEventCallback onKeyEvent,
   ) {
     return (FocusNode node, KeyEvent event) {
-      if (!test(TvRemoteController.instance.originOf(event.logicalKey))) {
+      final TvKeyOrigin? origin =
+          TvRemoteController.instance.originOf(event.logicalKey);
+      if (!test(origin, event)) {
         return KeyEventResult.ignored;
       }
       return onKeyEvent(node, event);

@@ -127,6 +127,48 @@ abstract final class TvRemoteProtocol {
   /// None was.
   static const String actuationMechanical = 'mechanical';
 
+  // ---- Release reason (native → Dart) ----
+  //
+  // On an up only: a down has no release to describe. Something a consumer
+  // cannot reconstruct, which is why it is on the wire — see
+  // [TvRemoteController.addKeyReleaseListener].
+
+  /// Why the key was released. Up only.
+  static const String fieldReleased = 'released';
+
+  /// The user let go: the finger left the surface, the button came back up,
+  /// the swipe's touch ended.
+  static const String releasedUser = 'user';
+
+  /// Nothing the user did ended this hold. The plugin released the key
+  /// because the input was taken away from it — the view controller going
+  /// away, or assistive navigation taking the touch surface mid-drag — and
+  /// the key would still be down otherwise.
+  static const String releasedSynthetic = 'synthetic';
+
+  // ---- Capability reply (native → Dart, in answer to `configure`) ----
+  //
+  // The only way to tell an engine that does not announce provenance from a
+  // key that was not this plugin's. See [TvRemoteCapabilities].
+
+  /// Integer that goes up when the wire changes in a way a consumer must
+  /// notice.
+  static const String replyProtocol = 'protocol';
+
+  /// The capabilities this engine build has, named individually so a
+  /// consumer can ask the question it has rather than deduce it from an
+  /// ordering.
+  static const String replyFeatures = 'features';
+
+  /// This engine announces [messageTypeKey] with [fieldSource].
+  static const String featureKeySources = 'keySources';
+
+  /// Its key announcements carry [fieldActuation].
+  static const String featureKeyActuation = 'keyActuation';
+
+  /// Its ups carry [fieldReleased].
+  static const String featureReleaseReason = 'releaseReason';
+
   // ---- Method names ----
 
   /// Single supported method on the button channel today.

@@ -41,6 +41,34 @@
   from a hardware keyboard, and an actuation that followed from the source.
   Neither is what the plugin does; both are corrected in place. The field is
   now `TvKeyOrigin.touchInFlight`, which is what native measures.
+- New: `TvRemoteController.addKeyReleaseListener` says when a key this plugin
+  announced was released, and whether the viewer did it. Gate a held action on
+  this rather than on the raw `KeyUpEvent`: detaching a view controller and
+  assistive navigation taking the touch surface mid-drag both release every key
+  still held, announced to Flutter exactly like a release the viewer made, so a
+  hold-to-seek or a press-and-hold ring that completes on the up completes one
+  nobody asked for. A reason this version cannot read, and an engine that sends
+  none, both read as the viewer letting go — a hold that can never complete is
+  worse than one that occasionally completes early.
+- New: `TvRemoteController.capabilities` and `announcesKeySources` report what
+  the engine underneath the app can do, as it answered the `configure`
+  handshake. Without it a `null` from `sourceOf` cannot be told apart from an
+  engine that never announces provenance, and an app shipping against a mixed
+  engine fleet has to assume the worst for all of them. `announcesKeySources`
+  has three states on purpose: `null` while the handshake has not landed,
+  `false` for an engine that answered and announces nothing, `true` for one
+  that does.
+- New: `TvKeyOrigin.sourceName` keeps what native called the source, verbatim,
+  including a name this version has never heard of. `source` stays `null` for
+  those, so nothing has to guess — but an app can now report which source a
+  newer engine announced instead of only that it could not name it.
+- Changed: the predicate `TvKeyFilter.where` takes now receives the `KeyEvent`
+  as well as the origin. On this remote almost no useful filter can be written
+  from the origin alone — a click near the edge of the pad arrives as a
+  horizontal arrow and Select arrives as `enter` from both the pad and a game
+  controller — so a screen that wants to ignore swipe-derived arrows while
+  still accepting a swipe-derived Select has to know which key it is judging.
+  `TvKeyFilter.ignoringSwipes` is unchanged.
 
 ## 1.2.0
 

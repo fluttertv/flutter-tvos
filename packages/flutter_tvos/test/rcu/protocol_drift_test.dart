@@ -53,6 +53,20 @@ void main() {
       expect(TvRemoteProtocol.actuationMechanical, 'mechanical');
     });
 
+    test('release reason wire values', () {
+      expect(TvRemoteProtocol.fieldReleased, 'released');
+      expect(TvRemoteProtocol.releasedUser, 'user');
+      expect(TvRemoteProtocol.releasedSynthetic, 'synthetic');
+    });
+
+    test('capability reply keys and feature names', () {
+      expect(TvRemoteProtocol.replyProtocol, 'protocol');
+      expect(TvRemoteProtocol.replyFeatures, 'features');
+      expect(TvRemoteProtocol.featureKeySources, 'keySources');
+      expect(TvRemoteProtocol.featureKeyActuation, 'keyActuation');
+      expect(TvRemoteProtocol.featureReleaseReason, 'releaseReason');
+    });
+
     test('configure dictionary keys', () {
       expect(TvRemoteProtocol.cfgShortSwipeThreshold, 'shortSwipeThreshold');
       expect(TvRemoteProtocol.cfgFastSwipeThreshold, 'fastSwipeThreshold');

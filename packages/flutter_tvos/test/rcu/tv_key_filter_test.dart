@@ -108,7 +108,7 @@ void main() {
 
       final List<TvKeyOrigin?> origins = <TvKeyOrigin?>[];
       final FocusOnKeyEventCallback filtered = TvKeyFilter.where(
-        (TvKeyOrigin? origin) {
+        (TvKeyOrigin? origin, KeyEvent event) {
           origins.add(origin);
           return true;
         },
@@ -130,7 +130,7 @@ void main() {
 
       final List<TvKeyOrigin?> origins = <TvKeyOrigin?>[];
       final FocusOnKeyEventCallback filtered = TvKeyFilter.where(
-        (TvKeyOrigin? origin) {
+        (TvKeyOrigin? origin, KeyEvent event) {
           origins.add(origin);
           return origin?.touchInFlight == false;
         },
@@ -152,7 +152,7 @@ void main() {
 
       final List<TvKeySource?> sources = <TvKeySource?>[];
       final FocusOnKeyEventCallback filtered = TvKeyFilter.where(
-        (TvKeyOrigin? origin) {
+        (TvKeyOrigin? origin, KeyEvent event) {
           sources.add(origin?.source);
           return true;
         },
