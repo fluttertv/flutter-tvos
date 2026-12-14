@@ -90,6 +90,7 @@ class TvosPhysicalDeviceLogReader implements DeviceLogReader {
     String deviceId,
     String bundleId, {
     bool startStopped = false,
+    bool disableServiceOriginCheck = false,
   }) async {
     // Wrap in `script -t 0 /dev/null` to convince devicectl it has a TTY and
     // forward child stdout. `--console` blocks the process until the app
@@ -110,7 +111,10 @@ class TvosPhysicalDeviceLogReader implements DeviceLogReader {
       // - disable-service-auth-codes drops the URL path token, making it
       //   easy to construct the final URI from mDNS host:port.
       '--enable-dart-profiling',
-      '--disable-service-auth-codes',
+      if (disableServiceOriginCheck)
+        '--disable-service-origin-check'
+      else
+        '--disable-service-auth-codes',
       '--vm-service-host=0.0.0.0',
     ];
     _logProcess = await globals.processManager.start(cmd);
@@ -677,6 +681,15 @@ class TvosDevice extends Device {
     bool prebuiltApplication = false,
     String? userIdentifier,
   }) async {
+    if (!isSimulator &&
+        debuggingOptions.disableServiceOriginCheck &&
+        debuggingOptions.disableServiceAuthCodes) {
+      throwToolExit(
+        '--disable-service-origin-check and --disable-service-auth-codes '
+        'cannot be used together on a physical Apple TV.',
+      );
+    }
+
     final FlutterProject project = FlutterProject.current();
 
     // 1. Build the tvOS app (unless prebuilt)
@@ -859,7 +872,12 @@ class TvosDevice extends Device {
     logger.printTrace('Launching $bundleId on Apple TV...');
     final logReader =
         (_logReader ??= TvosPhysicalDeviceLogReader(name)) as TvosPhysicalDeviceLogReader;
-    await logReader.startLogStreamForBundle(id, bundleId, startStopped: needsDebugger);
+    await logReader.startLogStreamForBundle(
+      id,
+      bundleId,
+      startStopped: needsDebugger,
+      disableServiceOriginCheck: debuggingOptions.disableServiceOriginCheck,
+    );
 
     if (needsDebugger) {
       // Path 1: lldb (fast when it works). On a USB-attached Apple TV this is
@@ -1160,7 +1178,7 @@ class TvosDevice extends Device {
     // - enable Dart profiling so DevTools' timeline works.
     for (final flag in <String>[
       '--vm-service-host=0.0.0.0',
-      '--disable-service-auth-codes',
+      if (!debuggingOptions.disableServiceOriginCheck) '--disable-service-auth-codes',
       '--enable-dart-profiling',
     ]) {
       if (!launchArguments.contains(flag)) {
