@@ -98,6 +98,7 @@ class SeekScreen extends StatefulWidget {
 class SeekScreenState extends State<SeekScreen> {
   VoidCallback? _removeReleaseListener;
   ModalRoute<dynamic>? _route;
+  bool _completeOnKeyUp = false;
 
   @override
   void initState() {
@@ -117,6 +118,19 @@ class SeekScreenState extends State<SeekScreen> {
     });
   }
 
+  KeyEventResult onKey(FocusNode node, KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.arrowRight) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      _completeOnKeyUp =
+          TvRemoteController.instance.announcesReleaseReason != true;
+    } else if (event is KeyUpEvent && _completeOnKeyUp) {
+      commitSeek();
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -130,7 +144,11 @@ class SeekScreenState extends State<SeekScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => gameView;
+  Widget build(BuildContext context) => Focus(
+        autofocus: true,
+        onKeyEvent: onKey,
+        child: gameView,
+      );
 }
 
 // README — the Shortcuts/Actions recipe.
@@ -326,6 +344,75 @@ void main() {
 
       expect(seeksAbandoned, 0,
           reason: 'dispose must remove the listener, or it outlives the screen');
+    });
+
+    // Install a handshake reply, so `announcesReleaseReason` answers something
+    // other than "not yet". There is no debug seam for the capabilities on
+    // purpose -- going through `configure` is the path an app actually takes.
+    Future<void> handshake(
+      WidgetTester tester, {
+      required List<String> features,
+    }) async {
+      TvRemoteController.instance.debugReset();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(TvRemoteChannels.button,
+              (MethodCall call) async {
+        if (call.method != 'configure') {
+          return null;
+        }
+        return <String, Object?>{'protocol': 1, 'features': features};
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(TvRemoteChannels.button, null);
+      });
+      TvRemoteController.instance.debugInit();
+      await tester.pump();
+    }
+
+    testWidgets('an engine that announces nothing still completes the hold',
+        (WidgetTester tester) async {
+      // The worst thing this recipe can do, and the reason it has a second
+      // path at all. An engine built before the feature does not send a
+      // release with an unnamed reason -- it sends no release announcement, so
+      // the listener never runs. Gated on it alone the seek is never
+      // committed: the progress ring stays full and the screen reads as dead.
+      // That is every engine through Flutter 3.44.8.
+      await handshake(tester, features: const <String>[]);
+      expect(TvRemoteController.instance.announcesReleaseReason, isFalse,
+          reason: 'precondition: the engine has answered, and said no');
+
+      await tester.pumpWidget(const SeekScreen());
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+
+      expect(seeksCommitted, 1,
+          reason: 'with nothing to announce the release, the raw up is all '
+              'there is to complete on');
+      expect(seeksAbandoned, 0);
+    });
+
+    testWidgets('and an engine that announces does not complete it twice',
+        (WidgetTester tester) async {
+      // The other half of the gate. Completing on the up as well would commit
+      // one hold twice wherever the announcement does arrive, and on a
+      // synthetic release it would commit the seek the recipe exists to
+      // abandon.
+      await handshake(tester, features: const <String>['releaseReason']);
+      expect(TvRemoteController.instance.announcesReleaseReason, isTrue,
+          reason: 'precondition: this engine does announce');
+
+      await tester.pumpWidget(const SeekScreen());
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+      expect(seeksCommitted, 0,
+          reason: 'the announcement is coming; the raw up must stay out of it');
+
+      await _announceRelease(LogicalKeyboardKey.arrowRight, 'synthetic');
+      expect(seeksAbandoned, 1);
+      expect(seeksCommitted, 0);
     });
 
     test('the engine-capability recipe reads all three states', () {

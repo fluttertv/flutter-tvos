@@ -1100,7 +1100,14 @@ class TvRemoteController {
   /// });
   /// ```
   ///
-  /// Fires once per real up, just after the key event.
+  /// Fires once per real up, just after the key event — on an engine that
+  /// announces releases at all. One built before this feature sends no release
+  /// announcement rather than an unnamed one, so this never fires there and a
+  /// hold gated on it alone never completes: the progress ring stays full and
+  /// the action is never taken. That is every engine through Flutter 3.44.8.
+  /// Read [announcesReleaseReason] and complete on the raw `KeyUpEvent` when it
+  /// is not `true` — the README's recipe shows the gate, latched at the key
+  /// down so a handshake landing mid-hold cannot complete one press twice.
   ///
   /// Returns the removal. Calling it is the same as passing the listener to
   /// [removeKeyReleaseListener], and it exists because removal is by closure

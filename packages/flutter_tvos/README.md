@@ -535,6 +535,10 @@ the time a listener runs the record is already gone.
 VoidCallback? _removeReleaseListener;
 ModalRoute<dynamic>? _route;
 
+/// Whether this hold has to be completed on the raw up because no release
+/// announcement is coming. Decided when the hold begins — see below.
+bool _completeOnKeyUp = false;
+
 @override
 void initState() {
   super.initState();
@@ -551,6 +555,25 @@ void initState() {
       _commitSeek();    // the viewer let go
     }
   });
+}
+
+/// Wire this into the `Focus` that holds the seek control.
+KeyEventResult onKey(FocusNode node, KeyEvent event) {
+  if (event.logicalKey != LogicalKeyboardKey.arrowRight) {
+    return KeyEventResult.ignored;
+  }
+  if (event is KeyDownEvent) {
+    // Latched at the down, not read at the up: a handshake landing mid-hold
+    // would otherwise let the listener and this method both complete one press.
+    _completeOnKeyUp =
+        TvRemoteController.instance.announcesReleaseReason != true;
+  } else if (event is KeyUpEvent && _completeOnKeyUp) {
+    // Nothing is going to announce this release, so the listener above will
+    // never run for it. Commit here and accept that an interrupted hold
+    // commits too — the alternative is a hold that never completes at all.
+    _commitSeek();
+  }
+  return KeyEventResult.ignored;
 }
 
 @override
@@ -571,12 +594,27 @@ use: `removeKeyReleaseListener` matches by closure identity, so passing a
 lambda to one and a *differently written* lambda to the other leaks the first
 one without a word.
 
-`wasSynthetic` is `false` for a release the viewer made and also `false` for
-anything this version cannot name, including an engine that sends no reason at
-all. That asymmetry is deliberate: a hold that completes when it should not is
-one wrong action, but a hold that can never complete is a screen that looks
-dead. Check `capabilities?.announcesReleaseReason` if you need to know which
-silence you are looking at.
+`wasSynthetic` is `false` for a release the viewer made and also `false` for a
+reason this version cannot name. That asymmetry is deliberate: a hold that
+completes when it should not is one wrong action, but a hold that can never
+complete is a screen that looks dead.
+
+**The asymmetry does not cover the case that matters most, which is why the
+recipe above has a second path.** An engine built before this feature does not
+send a release with an unnamed reason — it sends no release announcement at
+all. `addKeyReleaseListener` then never fires, so a hold gated on it alone
+never completes: the progress ring stays full and the seek is never committed.
+That is every engine through Flutter 3.44.8, which is half the fleet this
+package supports, and `wasSynthetic` reading `false` is no help for a callback
+that does not run. The gate is what makes the recipe fail open rather than
+fail closed, in the one direction that produces a screen the viewer reads as
+broken.
+
+Read `TvRemoteController.instance.announcesReleaseReason`, not
+`capabilities?.announcesReleaseReason`. `capabilities` is null for an engine
+that answered the handshake with nothing, so reading the flag off it collapses
+"the handshake has not landed" into "this engine says nothing" — the very two
+the controller getter exists to keep apart.
 
 #### Testing it in your app
 
