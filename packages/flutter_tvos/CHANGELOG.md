@@ -57,8 +57,12 @@
   never complete is worse than one that occasionally completes early. The fan
   out is process-wide and keyed on the logical key alone, so a screen covered
   by a pushed route still hears it; gate on the route, as the README recipe
-  does. Whether backgrounding cancels an open press or ends it normally is not
-  established, and this package claims neither.
+  does. Backgrounding is the one cause on that list with a measurement behind
+  it: with an arrow held, the tvOS 18.5 Simulator released it at
+  `AppLifecycleState.inactive` — 7.2 seconds before the viewer let go, and a
+  second before the app left the screen — carrying the plugin's reason and not
+  the viewer's. A swipe-driven arrow takes a different path in the plugin and
+  has not been measured.
 - New: `TvKeyRelease.origin` carries the origin the hold began with, captured
   before the record is dropped. "Complete the hold only if it began as a
   deliberate click" needs the source and the release together, and by the time
