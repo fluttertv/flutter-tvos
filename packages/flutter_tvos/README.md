@@ -374,6 +374,14 @@ the source. `TvKeys.select` holds `enter` alone, because
 `mediaPlayPause` alone, because "Siri, pause" arrives as the directional
 `mediaPause` and an app treating that as a toggle would start playback.
 
+One caveat if the app also ships on Android TV, and it is the only group with
+this problem. `TvKeys.back` carries both of its spellings, so one binding
+serves both fleets. `TvKeys.select` cannot: Android TV's OK button is
+`KEYCODE_DPAD_CENTER`, which Flutter encodes as `LogicalKeyboardKey.select`,
+while this plugin sends `enter`. Accept both keys where you handle
+activation — the group holds only what this plugin sends, deliberately, so it
+cannot carry Android's spelling for you.
+
 #### Was a finger on the remote?
 
 `originOf` answers both halves at once:

@@ -67,6 +67,13 @@ void main() {
       // The plugin resolves both of its own names, "enter" and "select", to
       // enter's codes. A group holding LogicalKeyboardKey.select would read
       // perfectly and never match a key.
+      //
+      // Note which way round the platforms sit, because the dartdoc had it
+      // backwards: Android TV's OK is KEYCODE_DPAD_CENTER, which Flutter's
+      // Android binding encodes as LogicalKeyboardKey.select
+      // (keyboard_maps.g.dart, `23: LogicalKeyboardKey.select`). So `enter` is
+      // what the Darwin pipeline produces, not what Android activates with, and
+      // this group is the one that does not serve both fleets.
       expect(TvKeys.select, <LogicalKeyboardKey>{LogicalKeyboardKey.enter});
       expect(allGrouped, isNot(contains(LogicalKeyboardKey.select)));
     });

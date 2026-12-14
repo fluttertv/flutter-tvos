@@ -39,9 +39,18 @@ abstract final class TvKeys {
   ///
   /// Only [LogicalKeyboardKey.enter], and that is not an oversight.
   /// [LogicalKeyboardKey.select] never arrives: the plugin resolves both a
-  /// clickpad press and the physical Select button to `enter`, to match what
-  /// Flutter's own Android and Tizen bindings activate a widget with. A
-  /// handler bound to `select` would never fire.
+  /// clickpad press and the physical Select button to `enter`, which is what
+  /// Flutter's Darwin keymap — the pipeline these key events travel — encodes
+  /// those codes as. A handler bound to `select` would never fire.
+  ///
+  /// This is the one group that cannot be the single binding for a mixed
+  /// fleet, and it is worth stating plainly because [back] can. Android TV's OK
+  /// button is `KEYCODE_DPAD_CENTER`, which Flutter's Android binding encodes
+  /// as [LogicalKeyboardKey.select] — not `enter`. An app shipping on both
+  /// fleets has to accept that key alongside this group. It is deliberately not
+  /// a member: every key here is one *this* plugin sends, and `tv_keys_test`
+  /// pins that in both directions, so widening the group would make the
+  /// promise false exactly where an app is most likely to trust it.
   static final Set<LogicalKeyboardKey> select =
       Set<LogicalKeyboardKey>.unmodifiable(<LogicalKeyboardKey>{
     LogicalKeyboardKey.enter,
