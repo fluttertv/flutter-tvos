@@ -595,6 +595,15 @@ class TvRemoteController {
   /// handshake and so cannot consume its report.
   bool _configFailureReported = false;
 
+  /// Whether the handshake has been concluded dead: its attempt budget drained
+  /// without a single acknowledgement.
+  ///
+  /// Deliberately not [_configFailureReported]. That one is about the log and
+  /// latches for the life of the controller; this one is about what the
+  /// capability getters know, and a new push reopens the question. Collapsing
+  /// the two made a second drained budget silent *and* unreadable.
+  bool _handshakeDeclaredDead = false;
+
   /// Failed `configure` attempts since the last acknowledgement, counted
   /// across pushes rather than per loop.
   ///
@@ -656,6 +665,7 @@ class TvRemoteController {
     _initialized = false;
     _configEverAcknowledged = false;
     _configFailureReported = false;
+    _handshakeDeclaredDead = false;
     _unacknowledgedConfigAttempts = 0;
     _lastConfigError = null;
     _lastConfigStack = null;
@@ -682,6 +692,22 @@ class TvRemoteController {
   }
 
   void _pushConfig() {
+    if (_handshakeDeclaredDead) {
+      // The previous push spent the whole budget and said so. This one is a
+      // fresh attempt at a handshake that may since have become possible — the
+      // plugin registering late, a view controller attaching, a hot restart —
+      // so it gets its own budget rather than inheriting a spent one.
+      //
+      // Without this the count, which outlives a push by design, was never
+      // cleared except by an acknowledgement that could no longer happen: the
+      // budget check sits before the `configure` call, so every later push
+      // returned without attempting one and provenance stayed dead for the
+      // life of the process. A supersession chain still drains the budget,
+      // because a superseded loop returns from the generation check above
+      // without coming through here.
+      _handshakeDeclaredDead = false;
+      _unacknowledgedConfigAttempts = 0;
+    }
     final int generation = ++_configPushGeneration;
     unawaited(_pushConfigWithRetry(generation));
   }
@@ -733,13 +759,18 @@ class TvRemoteController {
         // report with a cross-push attempt count dropped that guard from the
         // terminal report, and a `config` reassignment inside the last retry
         // delay then latched "the touchpad is dead" over a push about to land.
+        //
+        // The count reaching here spans pushes but not conclusions:
+        // [_pushConfig] clears it once this branch has fired, so a later push
+        // is attempted on its own budget instead of returning from here
+        // without ever calling `configure`.
         _reportConfigFailure(
           error: _lastConfigError,
           stack: _lastConfigStack,
           handshakeDead: true,
           detail: 'no `configure` was acknowledged in '
-              '$_unacknowledgedConfigAttempts attempts across every push so '
-              'far, ${retryDelay.inMilliseconds} ms apart',
+              '$_unacknowledgedConfigAttempts attempts across every push since '
+              'the last one that landed, ${retryDelay.inMilliseconds} ms apart',
         );
         return;
       }
@@ -864,6 +895,13 @@ class TvRemoteController {
     required String detail,
     required bool handshakeDead,
   }) {
+    if (handshakeDead && _initialized) {
+      // Concluding is not the same as reporting. The log is once per
+      // controller; this conclusion is what the capability getters read, so a
+      // second drained budget has to set it again even though it prints
+      // nothing. Hence above the latch, not below it.
+      _handshakeDeclaredDead = true;
+    }
     if (_configFailureReported || !_initialized) {
       return;
     }
@@ -906,12 +944,16 @@ class TvRemoteController {
   /// Three states, because collapsing them is the mistake this exists to
   /// prevent:
   ///
-  ///  * **null** — the `configure` handshake has not completed. Nothing can be
-  ///    concluded from [sourceOf] returning null yet.
-  ///  * **false** — the handshake completed against an engine that does not
-  ///    announce provenance. [sourceOf] will answer null for every key for the
-  ///    life of the process, and a screen that needs the distinction has to
-  ///    fall back rather than wait.
+  ///  * **null** — the `configure` handshake has not completed and has not
+  ///    been given up on. Nothing can be concluded from [sourceOf] returning
+  ///    null yet.
+  ///  * **false** — nothing is coming. Either the handshake completed against
+  ///    an engine that does not announce provenance, or it was given up on
+  ///    after its attempt budget drained without one acknowledgement. Either
+  ///    way [sourceOf] answers null for every key, and a screen that needs the
+  ///    distinction has to fall back rather than wait. Reassigning [config]
+  ///    reopens the question and puts this back to null while the new push is
+  ///    in flight.
   ///  * **true** — it announces. A null from [sourceOf] then means what its
   ///    own documentation says: this plugin did not produce that key, or the
   ///    key is no longer held.
@@ -922,7 +964,7 @@ class TvRemoteController {
     if (_capabilities != null) {
       return _capabilities!.announcesKeySources;
     }
-    return _configEverAcknowledged ? false : null;
+    return _configEverAcknowledged || _handshakeDeclaredDead ? false : null;
   }
 
   /// Whether this engine states whether a finger was on the touch surface —
@@ -932,7 +974,7 @@ class TvRemoteController {
     if (_capabilities != null) {
       return _capabilities!.announcesKeyActuation;
     }
-    return _configEverAcknowledged ? false : null;
+    return _configEverAcknowledged || _handshakeDeclaredDead ? false : null;
   }
 
   /// Whether this engine states why a key was released — null while that is
@@ -946,7 +988,7 @@ class TvRemoteController {
     if (_capabilities != null) {
       return _capabilities!.announcesReleaseReason;
     }
-    return _configEverAcknowledged ? false : null;
+    return _configEverAcknowledged || _handshakeDeclaredDead ? false : null;
   }
 
   /// Read the `configure` reply, tolerating everything an older or newer

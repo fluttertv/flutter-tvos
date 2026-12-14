@@ -492,6 +492,63 @@ void main() {
             isNot(contains('acknowledged none')));
       });
     });
+
+    // The count outlives a push on purpose, so a chain of supersessions cannot
+    // postpone the report forever. It must not outlive the *report*: the budget
+    // check sits before the `configure` call, so a spent budget meant every
+    // later push returned without attempting one, and provenance stayed dead
+    // for the life of the process even once native was there to answer. The app
+    // that meets this is the ordinary one -- launch while the plugin is not
+    // registered, then reassign `config` on the screen that finally needs the
+    // distinction.
+    test('a push after the budget drained is still attempted', () {
+      fakeAsync((async) {
+        final errors = <FlutterErrorDetails>[];
+        final previousOnError = FlutterError.onError;
+        FlutterError.onError = errors.add;
+        addTearDown(() => FlutterError.onError = previousOnError);
+
+        bool registered = false;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(TvRemoteChannels.button,
+                (MethodCall call) async {
+          if (!registered) {
+            throw MissingPluginException('not registered yet');
+          }
+          if (call.method == 'configure') {
+            configureCalls
+                .add(Map<String, Object?>.from(call.arguments as Map));
+            return <String, Object?>{
+              'protocol': 1,
+              'features': <String>['keySources'],
+            };
+          }
+          return null;
+        });
+
+        TvRemoteController.instance.debugInit();
+        async.elapse(const Duration(seconds: 7));
+        expect(errors, hasLength(1),
+            reason: 'the budget has to have drained, or this proves nothing');
+        expect(configureCalls, isEmpty);
+
+        // Native arrives late: a view controller attaching, a hot restart,
+        // anything that was not ready at launch.
+        registered = true;
+        TvRemoteController.instance.config =
+            const TvRemoteConfig(dpadDeadZone: 0.8);
+        async.elapse(const Duration(milliseconds: 200));
+
+        expect(configureCalls, hasLength(1),
+            reason: 'the new push must reach native rather than return on a '
+                'budget the previous push already spent');
+        expect(configureCalls.single['dpadDeadZone'], 0.8);
+        expect(TvRemoteController.instance.announcesKeySources, isTrue,
+            reason: 'and the handshake it carried has to count');
+        expect(errors, hasLength(1),
+            reason: 'the report stays once per controller');
+      });
+    });
   });
 
   group('TvRemoteController platform guard', () {
@@ -1542,6 +1599,43 @@ void main() {
         expect(TvRemoteController.instance.capabilities, isNull);
         expect(TvRemoteController.instance.announcesKeySources, isNull,
             reason: 'null means "cannot say yet", not "announces nothing"');
+      });
+    });
+
+    // The fourth state the three-state doc did not cover: the handshake will
+    // never land. `null` says "cannot say yet", and said it for the life of the
+    // process, so an app that waits for the answer waits forever and a screen
+    // that needs the distinction never falls back. Once the budget has drained
+    // nothing is coming, which is exactly what `false` already promises its
+    // reader.
+    test('giving up on the handshake is an answer, not a silence', () {
+      fakeAsync((async) {
+        final previousOnError = FlutterError.onError;
+        FlutterError.onError = (FlutterErrorDetails details) {};
+        addTearDown(() => FlutterError.onError = previousOnError);
+
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(TvRemoteChannels.button,
+                (MethodCall call) async {
+          throw MissingPluginException('never registers');
+        });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(TvRemoteChannels.button, null);
+        });
+
+        TvRemoteController.instance.debugInit();
+        async.elapse(const Duration(milliseconds: 300));
+        expect(TvRemoteController.instance.announcesKeySources, isNull,
+            reason: 'still retrying, so still unknown');
+
+        async.elapse(const Duration(seconds: 7));
+
+        expect(TvRemoteController.instance.announcesKeySources, isFalse);
+        expect(TvRemoteController.instance.announcesKeyActuation, isFalse);
+        expect(TvRemoteController.instance.announcesReleaseReason, isFalse);
+        expect(TvRemoteController.instance.capabilities, isNull,
+            reason: 'nothing was ever received to read capabilities off');
       });
     });
 

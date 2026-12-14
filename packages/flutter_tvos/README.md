@@ -474,9 +474,11 @@ purpose:
 ```dart
 final bool? announces = TvRemoteController.instance.announcesKeySources;
 if (announces == null) {
-  // The handshake has not landed. Conclude nothing from a null source yet.
+  // The handshake has not landed and has not been given up on. Conclude
+  // nothing from a null source yet.
 } else if (!announces) {
-  // This engine never announces, and never will. Fall back for good —
+  // Nothing is coming: either this engine never announces, or the handshake
+  // was given up on after its attempt budget drained. Fall back for good —
   // raising `continuousSwipeMoveThreshold` is the blunt alternative below.
 } else {
   // It announces, so a null source means one of the three things above.
