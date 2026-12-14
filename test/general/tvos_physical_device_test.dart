@@ -11,6 +11,8 @@ import 'package:flutter_tvos/tvos_device.dart';
 import 'package:flutter_tvos/tvos_emulator.dart';
 
 import '../src/common.dart';
+import '../src/context.dart';
+import '../src/fake_process_manager.dart';
 
 void main() {
   group('TvosEmulator.parseDevicectlOutput', () {
@@ -211,6 +213,49 @@ void main() {
   });
 
   group('TvosPhysicalDeviceLogReader', () {
+    final processManager = FakeProcessManager.empty();
+
+    testUsingContext(
+      'launches with VM service token authentication when origin checks are disabled',
+      () async {
+        processManager.addCommand(
+          const FakeCommand(
+            command: <String>[
+              'script',
+              '-t',
+              '0',
+              '/dev/null',
+              'xcrun',
+              'devicectl',
+              'device',
+              'process',
+              'launch',
+              '--device',
+              'device-id',
+              '--console',
+              '--environment-variables',
+              '{"OS_ACTIVITY_DT_MODE": "enable"}',
+              'com.example.app',
+              '--enable-dart-profiling',
+              '--disable-service-origin-check',
+              '--vm-service-host=0.0.0.0',
+            ],
+          ),
+        );
+        final reader = TvosPhysicalDeviceLogReader('test', logger: BufferLogger.test());
+        addTearDown(reader.dispose);
+
+        await reader.startLogStreamForBundle(
+          'device-id',
+          'com.example.app',
+          disableServiceOriginCheck: true,
+        );
+
+        expect(processManager, hasNoRemainingExpectations);
+      },
+      overrides: <Type, Generator>{ProcessManager: () => processManager},
+    );
+
     testWithoutContext('emits lines to log stream', () async {
       final reader = TvosPhysicalDeviceLogReader('test', logger: BufferLogger.test());
       final lines = <String>[];
@@ -407,6 +452,27 @@ void main() {
   });
 
   group('TvosDevice physical properties', () {
+    testWithoutContext('rejects disabling both VM service protections before building', () async {
+      final device = TvosDevice(
+        'physical-atv-id',
+        name: 'Apple TV',
+        logger: BufferLogger.test(),
+        isSimulator: false,
+      );
+
+      await expectLater(
+        device.startApp(
+          null,
+          debuggingOptions: DebuggingOptions.enabled(
+            BuildInfo.debug,
+            disableServiceAuthCodes: true,
+            disableServiceOriginCheck: true,
+          ),
+        ),
+        throwsToolExit(message: 'cannot be used together on a physical Apple TV'),
+      );
+    });
+
     testWithoutContext('physical device reports not emulator', () async {
       final device = TvosDevice(
         'physical-atv-id',
