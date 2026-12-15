@@ -109,9 +109,15 @@ class TvosPhysicalDeviceLogReader implements DeviceLogReader {
       // - enable-dart-profiling so DevTools timeline is populated.
       // - disable-service-auth-codes drops the URL path token, making it
       //   easy to construct the final URI from mDNS host:port.
+      // - disable-service-origin-check: the VM Service refuses any request
+      //   whose Host header is not localhost or the address it bound to. It
+      //   binds to 0.0.0.0 here and the Mac reaches it at the Apple TV's LAN
+      //   address, so without this every connection gets 403 "forbidden
+      //   origin" and the run stops at "Connecting to the VM Service".
       '--enable-dart-profiling',
       '--disable-service-auth-codes',
       '--vm-service-host=0.0.0.0',
+      '--disable-service-origin-check',
     ];
     _logProcess = await globals.processManager.start(cmd);
 
@@ -420,6 +426,7 @@ class TvosDevice extends Device {
         : globals.fs.directory(globals.fsUtils.homeDirPath),
     modelCode: modelCode,
     operatingSystemVersion: deviceSupportVersion,
+    deviceId: id,
   );
 
   DeviceLogReader? _logReader;
@@ -1158,9 +1165,13 @@ class TvosDevice extends Device {
     // - drop the VM Service auth token so a bare host:port from mDNS connects
     //   (without this the connection is rejected: "ended too early").
     // - enable Dart profiling so DevTools' timeline works.
+    // - accept a request addressed to the Apple TV's LAN address: the VM
+    //   Service otherwise answers 403 to any Host that is not localhost or the
+    //   address it bound to, which here is 0.0.0.0.
     for (final flag in <String>[
       '--vm-service-host=0.0.0.0',
       '--disable-service-auth-codes',
+      '--disable-service-origin-check',
       '--enable-dart-profiling',
     ]) {
       if (!launchArguments.contains(flag)) {
