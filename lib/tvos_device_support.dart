@@ -36,13 +36,33 @@ class TvosDeviceSupport implements IOSDeviceSupport {
     required Directory? homeDirectory,
     required String? modelCode,
     required String? operatingSystemVersion,
+    String? deviceId,
   }) : _homeDirectory = homeDirectory,
        _modelCode = modelCode,
-       _operatingSystemVersion = operatingSystemVersion;
+       _operatingSystemVersion = operatingSystemVersion,
+       _deviceId = deviceId;
 
   final Directory? _homeDirectory;
   final String? _modelCode;
   final String? _operatingSystemVersion;
+  final String? _deviceId;
+
+  /// How to get the copy made. Opening the Devices window does not always
+  /// start it for an Apple TV; `xcodebuild -prepareDeviceSupport` (Xcode 16.3
+  /// and later) does. It is given the destination because without one it
+  /// picked another paired device (an Apple Watch) on the Mac this was tried
+  /// on. The CoreDevice identifier is accepted as `id`, as the UDID is.
+  String get _howToPrepare {
+    const openXcode =
+        'Open Xcode with the Apple TV connected (Window ▸ Devices and Simulators) '
+        'and wait for it to finish preparing the device, then retry.';
+    if (_deviceId == null) {
+      return openXcode;
+    }
+    return '$openXcode If Xcode does not start preparing it, run:\n'
+        '  xcrun xcodebuild -prepareDeviceSupport -destination "id=$_deviceId"\n'
+        'It copies several gigabytes from the Apple TV and can take ten minutes or more.';
+  }
 
   /// `~/Library/Developer/Xcode/tvOS DeviceSupport/<model> <version> (<build>)`,
   /// the name Xcode gives it, e.g. `AppleTV14,1 26.6 (23L773)`. Null when the
@@ -105,8 +125,7 @@ class TvosDeviceSupport implements IOSDeviceSupport {
     if (device == null) {
       return 'flutter-tvos could not work out where Xcode keeps debugger support '
           'for this Apple TV, so it cannot check whether it is ready. $slowOverNetwork\n'
-          'Open Xcode with the Apple TV connected (Window ▸ Devices and Simulators) '
-          'and wait for it to finish preparing the device, then retry.';
+          '$_howToPrepare';
     }
 
     if (_isPrepared(device)) {
@@ -139,8 +158,7 @@ class TvosDeviceSupport implements IOSDeviceSupport {
         ? 'Xcode has not finished preparing debugger support for this Apple TV.'
         : 'Xcode has not prepared debugger support for this Apple TV.';
     return '$status $slowOverNetwork\n'
-        'Open Xcode with the Apple TV connected (Window ▸ Devices and Simulators) '
-        'and wait for it to finish preparing the device, then retry. '
-        'It is expected at: ${device.path}';
+        '$_howToPrepare\n'
+        'Debugger support is expected at: ${device.path}';
   }
 }

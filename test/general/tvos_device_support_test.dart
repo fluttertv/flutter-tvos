@@ -139,6 +139,24 @@ void main() {
       expect(warning, isNot(contains('finished')));
     });
 
+    testWithoutContext('names the command that prepares this device when its id is known', () {
+      final withId = TvosDeviceSupport(
+        homeDirectory: home,
+        modelCode: 'AppleTV14,1',
+        operatingSystemVersion: '26.6 (23L773)',
+        deviceId: '00008110-000A1B2C3D4E5F60',
+      );
+      expect(
+        withId.missingSymbolsWarning(),
+        contains(
+          'xcrun xcodebuild -prepareDeviceSupport -destination "id=00008110-000A1B2C3D4E5F60"',
+        ),
+      );
+      // Without a destination the command prepares whichever device it finds
+      // first, so it is not offered when the id is unknown.
+      expect(support().missingSymbolsWarning(), isNot(contains('-prepareDeviceSupport')));
+    });
+
     testWithoutContext('still warns, without a path, when the device cannot be identified', () {
       for (final unknown in <TvosDeviceSupport>[support(modelCode: null), support(version: null)]) {
         expect(unknown.deviceDirectory, isNull);
