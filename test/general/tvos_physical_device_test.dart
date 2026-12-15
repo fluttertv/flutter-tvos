@@ -324,65 +324,59 @@ void main() {
       reader.dispose();
     });
 
-    testWithoutContext(
-      'suppresses BackBoardServices snapshot-on-background errors',
-      () async {
-        final testLogger = BufferLogger.test();
-        final reader = TvosPhysicalDeviceLogReader('test', logger: testLogger);
-        final lines = <String>[];
-        reader.logLines.listen(lines.add);
+    testWithoutContext('suppresses BackBoardServices snapshot-on-background errors', () async {
+      final testLogger = BufferLogger.test();
+      final reader = TvosPhysicalDeviceLogReader('test', logger: testLogger);
+      final lines = <String>[];
+      reader.logLines.listen(lines.add);
 
-        // Two snapshots — one when the app first goes to background, another
-        // when the OS retries on a later transition. The hex pointers and the
-        // surrounding NSError formatting vary between OS versions.
-        reader.processLogLine(
-          '2026-05-02 11:31:59.884006+0200 Runner[2956:1500908] [Common] '
-          'Snapshot request 0x3001eed60 complete with error: '
-          '<NSError: 0x3001df870; domain: BSActionErrorDomain; code: 1 ("response-not-possible")>',
-        );
-        reader.processLogLine(
-          '2026-05-02 11:32:13.107011+0200 Runner[2956:1501032] [Common] '
-          'Snapshot request 0x3001a1ef0 complete with error: '
-          '<NSError: 0x3001ef900; domain: BSActionErrorDomain; code: 1 ("response-not-possible")>',
-        );
+      // Two snapshots — one when the app first goes to background, another
+      // when the OS retries on a later transition. The hex pointers and the
+      // surrounding NSError formatting vary between OS versions.
+      reader.processLogLine(
+        '2026-05-02 11:31:59.884006+0200 Runner[2956:1500908] [Common] '
+        'Snapshot request 0x3001eed60 complete with error: '
+        '<NSError: 0x3001df870; domain: BSActionErrorDomain; code: 1 ("response-not-possible")>',
+      );
+      reader.processLogLine(
+        '2026-05-02 11:32:13.107011+0200 Runner[2956:1501032] [Common] '
+        'Snapshot request 0x3001a1ef0 complete with error: '
+        '<NSError: 0x3001ef900; domain: BSActionErrorDomain; code: 1 ("response-not-possible")>',
+      );
 
-        // Real flutter output should still pass through.
-        reader.processLogLine('flutter: backgrounded');
+      // Real flutter output should still pass through.
+      reader.processLogLine('flutter: backgrounded');
 
-        await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
 
-        expect(lines, hasLength(1));
-        expect(lines.first, contains('backgrounded'));
+      expect(lines, hasLength(1));
+      expect(lines.first, contains('backgrounded'));
 
-        reader.dispose();
-      },
-    );
+      reader.dispose();
+    });
 
-    testWithoutContext(
-      'does not swallow other BackBoardServices errors',
-      () async {
-        final testLogger = BufferLogger.test();
-        final reader = TvosPhysicalDeviceLogReader('test', logger: testLogger);
-        final lines = <String>[];
-        reader.logLines.listen(lines.add);
+    testWithoutContext('does not swallow other BackBoardServices errors', () async {
+      final testLogger = BufferLogger.test();
+      final reader = TvosPhysicalDeviceLogReader('test', logger: testLogger);
+      final lines = <String>[];
+      reader.logLines.listen(lines.add);
 
-        // Only the specific `response-not-possible` snapshot failure is
-        // benign. Other BSActionErrorDomain failures (different code or
-        // different action class) are signal — pass them through.
-        reader.processLogLine(
-          '2026-05-02 11:31:59.884006+0200 Runner[2956:1500908] [Common] '
-          'Snapshot request 0x3001eed60 complete with error: '
-          '<NSError: 0x3001df870; domain: BSActionErrorDomain; code: 5 ("denied")>',
-        );
+      // Only the specific `response-not-possible` snapshot failure is
+      // benign. Other BSActionErrorDomain failures (different code or
+      // different action class) are signal — pass them through.
+      reader.processLogLine(
+        '2026-05-02 11:31:59.884006+0200 Runner[2956:1500908] [Common] '
+        'Snapshot request 0x3001eed60 complete with error: '
+        '<NSError: 0x3001df870; domain: BSActionErrorDomain; code: 5 ("denied")>',
+      );
 
-        await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
 
-        expect(lines, hasLength(1));
-        expect(lines.first, contains('denied'));
+      expect(lines, hasLength(1));
+      expect(lines.first, contains('denied'));
 
-        reader.dispose();
-      },
-    );
+      reader.dispose();
+    });
 
     testWithoutContext('does not swallow non-debugger hang detections', () async {
       final testLogger = BufferLogger.test();

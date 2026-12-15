@@ -49,8 +49,9 @@ class TvosDeviceSupport implements IOSDeviceSupport {
 
   /// How to get the copy made. Opening the Devices window does not always
   /// start it for an Apple TV; `xcodebuild -prepareDeviceSupport` (Xcode 16.3
-  /// and later) does, and needs the destination: without one it prepares
-  /// whichever paired device it finds first.
+  /// and later) does. It is given the destination because without one it
+  /// picked another paired device (an Apple Watch) on the Mac this was tried
+  /// on. The CoreDevice identifier is accepted as `id`, as the UDID is.
   String get _howToPrepare {
     const openXcode =
         'Open Xcode with the Apple TV connected (Window ▸ Devices and Simulators) '
@@ -158,6 +159,6 @@ class TvosDeviceSupport implements IOSDeviceSupport {
         : 'Xcode has not prepared debugger support for this Apple TV.';
     return '$status $slowOverNetwork\n'
         '$_howToPrepare\n'
-        'It is expected at: ${device.path}';
+        'Debugger support is expected at: ${device.path}';
   }
 }

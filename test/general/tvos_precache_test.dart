@@ -72,7 +72,8 @@ class _RecordingCache extends Fake implements Cache {
 
 void main() {
   // Builds the `isFlagOn` predicate the command passes, from a set of "on" flags.
-  bool Function(String) flagsOn(Set<String> on) => (String name) => on.contains(name);
+  bool Function(String) flagsOn(Set<String> on) =>
+      (String name) => on.contains(name);
 
   Set<String> namesOf(Set<DevelopmentArtifact> artifacts) =>
       artifacts.map((DevelopmentArtifact a) => a.name).toSet();
@@ -166,10 +167,7 @@ void main() {
           isFlagOn: flagsOn(<String>{}),
         ),
       );
-      expect(
-        names,
-        containsAll(<String>['ios', 'web', 'macos', 'universal', 'informative']),
-      );
+      expect(names, containsAll(<String>['ios', 'web', 'macos', 'universal', 'informative']));
     });
 
     testWithoutContext('a disabled iOS feature excludes iOS even from the default set', () {

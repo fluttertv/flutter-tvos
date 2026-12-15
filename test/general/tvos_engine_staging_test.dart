@@ -35,13 +35,7 @@ const String _identities = '''
      1 valid identity found
 ''';
 
-const List<String> _findIdentity = <String>[
-  'security',
-  'find-identity',
-  '-v',
-  '-p',
-  'codesigning',
-];
+const List<String> _findIdentity = <String>['security', 'find-identity', '-v', '-p', 'codesigning'];
 
 void main() {
   late MemoryFileSystem fileSystem;
@@ -56,10 +50,10 @@ void main() {
   /// `!buildInfo.simulator` guard pass this suite, because signing would bail
   /// on the missing path instead of running.
   String cachePathFor({required bool simulator}) => artifacts.getArtifactPath(
-        Artifact.flutterFramework,
-        mode: BuildMode.debug,
-        environmentType: simulator ? EnvironmentType.simulator : EnvironmentType.physical,
-      );
+    Artifact.flutterFramework,
+    mode: BuildMode.debug,
+    environmentType: simulator ? EnvironmentType.simulator : EnvironmentType.physical,
+  );
 
   String seedCache(bool simulator) {
     for (final sim in <bool>[false, true]) {
@@ -70,13 +64,18 @@ void main() {
   }
 
   NativeTvosBundle bundle({required bool simulator}) => NativeTvosBundle(
-        TvosBuildInfo(
-          const BuildInfo(BuildMode.debug, null, treeShakeIcons: false, packageConfigPath: '.dart_tool/package_config.json'),
-          targetArch: 'arm64',
-          simulator: simulator,
-        ),
-        'lib/main.dart',
-      );
+    TvosBuildInfo(
+      const BuildInfo(
+        BuildMode.debug,
+        null,
+        treeShakeIcons: false,
+        packageConfigPath: '.dart_tool/package_config.json',
+      ),
+      targetArch: 'arm64',
+      simulator: simulator,
+    ),
+    'lib/main.dart',
+  );
 
   setUp(() {
     fileSystem = MemoryFileSystem.test();
@@ -107,23 +106,23 @@ void main() {
       Artifacts: () => artifacts,
       Platform: () => FakePlatform(operatingSystem: 'macos', environment: <String, String>{}),
       ProcessManager: () => FakeProcessManager.list(<FakeCommand>[
-            const FakeCommand(command: _findIdentity, stdout: _identities),
-            FakeCommand(
-              command: <Pattern>[
-                'codesign',
-                '--force',
-                '--timestamp',
-                '--options',
-                'runtime',
-                '--sign',
-                'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC',
-                RegExp(r'.*Flutter\.framework$'),
-              ],
-            ),
-            FakeCommand(
-              command: <Pattern>['cp', '-R', RegExp(r'.*'), '/project/tvos/Flutter/Flutter.framework'],
-            ),
-          ]),
+        const FakeCommand(command: _findIdentity, stdout: _identities),
+        FakeCommand(
+          command: <Pattern>[
+            'codesign',
+            '--force',
+            '--timestamp',
+            '--options',
+            'runtime',
+            '--sign',
+            'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC',
+            RegExp(r'.*Flutter\.framework$'),
+          ],
+        ),
+        FakeCommand(
+          command: <Pattern>['cp', '-R', RegExp(r'.*'), '/project/tvos/Flutter/Flutter.framework'],
+        ),
+      ]),
     },
   );
 
@@ -142,10 +141,10 @@ void main() {
       Artifacts: () => artifacts,
       Platform: () => FakePlatform(operatingSystem: 'macos', environment: <String, String>{}),
       ProcessManager: () => FakeProcessManager.list(<FakeCommand>[
-            FakeCommand(
-              command: <Pattern>['cp', '-R', RegExp(r'.*'), '/project/tvos/Flutter/Flutter.framework'],
-            ),
-          ]),
+        FakeCommand(
+          command: <Pattern>['cp', '-R', RegExp(r'.*'), '/project/tvos/Flutter/Flutter.framework'],
+        ),
+      ]),
     },
   );
 }

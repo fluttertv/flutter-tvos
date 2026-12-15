@@ -465,80 +465,61 @@ void main() {
 
   group('recommendTvosPluginsToInstall', () {
     testWithoutContext('returns no messages when the dep graph is empty', () {
-      expect(
-        recommendTvosPluginsToInstall(allPluginNames: const <String>[]),
-        isEmpty,
-      );
+      expect(recommendTvosPluginsToInstall(allPluginNames: const <String>[]), isEmpty);
     });
 
-    testWithoutContext(
-      'suggests `<name>_tvos` for a known plugin the user has not added',
-      () {
-        final List<String> messages = recommendTvosPluginsToInstall(
-          allPluginNames: const <String>['audioplayers'],
-        );
-        expect(messages, hasLength(1));
-        expect(messages.first, contains('audioplayers_tvos'));
-        expect(messages.first, contains('pub.dev'));
-      },
-    );
+    testWithoutContext('suggests `<name>_tvos` for a known plugin the user has not added', () {
+      final List<String> messages = recommendTvosPluginsToInstall(
+        allPluginNames: const <String>['audioplayers'],
+      );
+      expect(messages, hasLength(1));
+      expect(messages.first, contains('audioplayers_tvos'));
+      expect(messages.first, contains('pub.dev'));
+    });
 
-    testWithoutContext(
-      'matches only the user-facing aggregator name, not federated impls — '
-      'so an app on `audioplayers` (which transitively pulls in '
-      '`audioplayers_darwin`) gets exactly one suggestion',
-      () {
-        final List<String> messages = recommendTvosPluginsToInstall(
-          allPluginNames: const <String>['audioplayers', 'audioplayers_darwin'],
-        );
-        expect(messages, hasLength(1),
-            reason: 'aggregator key matches once; the _darwin sibling is not a key');
-        expect(messages.single, contains('audioplayers_tvos'));
-      },
-    );
+    testWithoutContext('matches only the user-facing aggregator name, not federated impls — '
+        'so an app on `audioplayers` (which transitively pulls in '
+        '`audioplayers_darwin`) gets exactly one suggestion', () {
+      final List<String> messages = recommendTvosPluginsToInstall(
+        allPluginNames: const <String>['audioplayers', 'audioplayers_darwin'],
+      );
+      expect(
+        messages,
+        hasLength(1),
+        reason: 'aggregator key matches once; the _darwin sibling is not a key',
+      );
+      expect(messages.single, contains('audioplayers_tvos'));
+    });
 
-    testWithoutContext(
-      'stays silent when the user has already added `<name>_tvos`',
-      () {
-        final List<String> messages = recommendTvosPluginsToInstall(
-          allPluginNames: const <String>[
-            'audioplayers',
-            'audioplayers_darwin',
-            'audioplayers_tvos',
-          ],
-        );
-        expect(messages, isEmpty);
-      },
-    );
+    testWithoutContext('stays silent when the user has already added `<name>_tvos`', () {
+      final List<String> messages = recommendTvosPluginsToInstall(
+        allPluginNames: const <String>['audioplayers', 'audioplayers_darwin', 'audioplayers_tvos'],
+      );
+      expect(messages, isEmpty);
+    });
 
-    testWithoutContext(
-      'ignores plugins outside the curated list silently — we do not '
-      'speak about random plugins on every build',
-      () {
-        final List<String> messages = recommendTvosPluginsToInstall(
-          allPluginNames: const <String>['some_obscure_plugin', 'url_launcher'],
-        );
-        // url_launcher is not currently in `_kKnownTvosPlugins` either.
-        expect(messages, isEmpty);
-      },
-    );
+    testWithoutContext('ignores plugins outside the curated list silently — we do not '
+        'speak about random plugins on every build', () {
+      final List<String> messages = recommendTvosPluginsToInstall(
+        allPluginNames: const <String>['some_obscure_plugin', 'url_launcher'],
+      );
+      // url_launcher is not currently in `_kKnownTvosPlugins` either.
+      expect(messages, isEmpty);
+    });
 
-    testWithoutContext(
-      'fires once per known plugin in the dep graph',
-      () {
-        final List<String> messages = recommendTvosPluginsToInstall(
-          allPluginNames: const <String>[
-            'video_player',
-            'video_player_avfoundation',
-            'shared_preferences',
-            'shared_preferences_foundation',
-          ],
-        );
-        expect(messages, hasLength(2));
-        expect(messages, anyElement(contains('video_player_tvos')));
-        expect(messages, anyElement(contains('shared_preferences_tvos')));
-      },
-    );
+    testWithoutContext('fires once per known plugin in the dep graph', () {
+      final List<String> messages = recommendTvosPluginsToInstall(
+        allPluginNames: const <String>[
+          'video_player',
+          'video_player_avfoundation',
+          'shared_preferences',
+          'shared_preferences_foundation',
+        ],
+      );
+      expect(messages, hasLength(2));
+      expect(messages, anyElement(contains('video_player_tvos')));
+      expect(messages, anyElement(contains('shared_preferences_tvos')));
+    });
   });
 
   group('ensureReadyForTvosTooling end-to-end', () {
@@ -559,10 +540,10 @@ void main() {
         // (`audioplayers`) has a published `*_tvos` sibling on
         // fluttertv.dev; the other (`url_launcher`) is intentionally
         // outside the curated list and must NOT produce a warning.
-        final Directory pluginsDir =
-            fileSystem.directory('/p/.dart_tool')..createSync();
+        final Directory pluginsDir = fileSystem.directory('/p/.dart_tool')..createSync();
         for (final name in <String>['audioplayers', 'url_launcher']) {
-          final Directory pkgDir = fileSystem.directory('/pubcache/$name')..createSync(recursive: true);
+          final Directory pkgDir = fileSystem.directory('/pubcache/$name')
+            ..createSync(recursive: true);
           pkgDir.childFile('pubspec.yaml').writeAsStringSync('''
 name: $name
 flutter:
@@ -586,7 +567,8 @@ flutter:
         expect(
           logger.warningText,
           contains('audioplayers_tvos is available on pub.dev'),
-          reason: 'audioplayers is in the curated list and the user has '
+          reason:
+              'audioplayers is in the curated list and the user has '
               'no audioplayers_tvos in their deps yet',
         );
         expect(
@@ -622,44 +604,46 @@ flutter:
         // Simulate exactly what stock `flutter pub get` writes: a
         // populated `dependencyGraph` and existing `ios`/`android`
         // plugin lists that must NOT be lost.
-        projectDir.childFile('.flutter-plugins-dependencies').writeAsStringSync(
-          json.encode(<String, dynamic>{
-            'info': 'This is a generated file; do not edit or check into version control.',
-            'plugins': <String, dynamic>{
-              'ios': <Map<String, dynamic>>[
-                <String, dynamic>{
-                  'name': 'shared_preferences_foundation',
-                  'path': '/pubcache/shared_preferences_foundation',
-                  'dependencies': <String>[],
+        projectDir
+            .childFile('.flutter-plugins-dependencies')
+            .writeAsStringSync(
+              json.encode(<String, dynamic>{
+                'info': 'This is a generated file; do not edit or check into version control.',
+                'plugins': <String, dynamic>{
+                  'ios': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'name': 'shared_preferences_foundation',
+                      'path': '/pubcache/shared_preferences_foundation',
+                      'dependencies': <String>[],
+                    },
+                  ],
+                  'android': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'name': 'shared_preferences_android',
+                      'path': '/pubcache/shared_preferences_android',
+                      'dependencies': <String>[],
+                    },
+                  ],
                 },
-              ],
-              'android': <Map<String, dynamic>>[
-                <String, dynamic>{
-                  'name': 'shared_preferences_android',
-                  'path': '/pubcache/shared_preferences_android',
-                  'dependencies': <String>[],
-                },
-              ],
-            },
-            'dependencyGraph': <Map<String, dynamic>>[
-              <String, dynamic>{
-                'name': 'shared_preferences',
-                'dependencies': <String>['shared_preferences_foundation'],
-              },
-              <String, dynamic>{
-                'name': 'shared_preferences_foundation',
-                'dependencies': <String>[],
-              },
-              <String, dynamic>{
-                'name': 'shared_preferences_android',
-                'dependencies': <String>[],
-              },
-            ],
-            'date_created': '2026-05-26 00:00:00.000',
-            'version': '3.44.0',
-            'swift_package_manager_enabled': false,
-          }),
-        );
+                'dependencyGraph': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'name': 'shared_preferences',
+                    'dependencies': <String>['shared_preferences_foundation'],
+                  },
+                  <String, dynamic>{
+                    'name': 'shared_preferences_foundation',
+                    'dependencies': <String>[],
+                  },
+                  <String, dynamic>{
+                    'name': 'shared_preferences_android',
+                    'dependencies': <String>[],
+                  },
+                ],
+                'date_created': '2026-05-26 00:00:00.000',
+                'version': '3.44.0',
+                'swift_package_manager_enabled': false,
+              }),
+            );
 
         // What `pub get` resolved, which tvOS plugin discovery reads: no
         // tvOS plugins are present so the resolved tvos list is `[]`.
@@ -672,9 +656,9 @@ flutter:
         await ensureReadyForTvosTooling(project);
 
         // Re-read what was written back to disk.
-        final after = json.decode(
-          projectDir.childFile('.flutter-plugins-dependencies').readAsStringSync(),
-        ) as Map<String, dynamic>;
+        final after =
+            json.decode(projectDir.childFile('.flutter-plugins-dependencies').readAsStringSync())
+                as Map<String, dynamic>;
 
         // dependencyGraph must survive untouched.
         expect(
@@ -726,9 +710,7 @@ flutter:
         projectDir.childFile('pubspec.yaml').writeAsStringSync('name: app\n');
         // Valid JSON, but the root is an array — would crash on
         // a blind `as Map<String, dynamic>` cast.
-        projectDir
-            .childFile('.flutter-plugins-dependencies')
-            .writeAsStringSync('[]');
+        projectDir.childFile('.flutter-plugins-dependencies').writeAsStringSync('[]');
         writePubGetOutput(
           fileSystem.directory('/p/.dart_tool'),
           packages: const <String, String>{},
@@ -739,14 +721,11 @@ flutter:
         // Should NOT throw — should warn and regenerate from skeleton.
         await ensureReadyForTvosTooling(project);
 
-        expect(
-          logger.warningText,
-          contains('.flutter-plugins-dependencies is not a JSON object'),
-        );
+        expect(logger.warningText, contains('.flutter-plugins-dependencies is not a JSON object'));
         // The fallback skeleton was written, with the `tvos` key grafted on.
-        final after = json.decode(
-          projectDir.childFile('.flutter-plugins-dependencies').readAsStringSync(),
-        ) as Map<String, dynamic>;
+        final after =
+            json.decode(projectDir.childFile('.flutter-plugins-dependencies').readAsStringSync())
+                as Map<String, dynamic>;
         expect((after['plugins'] as Map<String, dynamic>).containsKey('tvos'), isTrue);
       },
       overrides: <Type, Generator>{
@@ -768,12 +747,14 @@ flutter:
         // (an array). The cast `as Map<String, dynamic>?` would
         // throw `TypeError` outside the try/catch; the type-check
         // pattern degrades gracefully instead.
-        projectDir.childFile('.flutter-plugins-dependencies').writeAsStringSync(
-          json.encode(<String, dynamic>{
-            'plugins': <dynamic>[], // wrong: should be a map
-            'dependencyGraph': <dynamic>[],
-          }),
-        );
+        projectDir
+            .childFile('.flutter-plugins-dependencies')
+            .writeAsStringSync(
+              json.encode(<String, dynamic>{
+                'plugins': <dynamic>[], // wrong: should be a map
+                'dependencyGraph': <dynamic>[],
+              }),
+            );
         writePubGetOutput(
           fileSystem.directory('/p/.dart_tool'),
           packages: const <String, String>{},
@@ -782,9 +763,9 @@ flutter:
         final FlutterProject project = FlutterProject.fromDirectory(projectDir);
         await ensureReadyForTvosTooling(project);
 
-        final after = json.decode(
-          projectDir.childFile('.flutter-plugins-dependencies').readAsStringSync(),
-        ) as Map<String, dynamic>;
+        final after =
+            json.decode(projectDir.childFile('.flutter-plugins-dependencies').readAsStringSync())
+                as Map<String, dynamic>;
         // Wrong-shaped plugins replaced with a fresh map containing tvos.
         expect(after['plugins'], isA<Map<String, dynamic>>());
         expect((after['plugins'] as Map<String, dynamic>).containsKey('tvos'), isTrue);
@@ -823,13 +804,15 @@ flutter:
           // A leading comment containing `name:` must not fool the parse (the
           // package name is anchored to the `Package(` initializer), and the
           // product name is read from `.library(name:)`.
-          tvosDir.childFile('Package.swift').writeAsStringSync(
-            '// name: "not-the-package"\n'
-            'let package = Package(\n'
-            '  name: "gizmo_tvos",\n'
-            '  products: [.library(name: "gizmo-tvos", targets: ["gizmo_tvos"])]\n'
-            ')\n',
-          );
+          tvosDir
+              .childFile('Package.swift')
+              .writeAsStringSync(
+                '// name: "not-the-package"\n'
+                'let package = Package(\n'
+                '  name: "gizmo_tvos",\n'
+                '  products: [.library(name: "gizmo-tvos", targets: ["gizmo_tvos"])]\n'
+                ')\n',
+              );
         }
       }
 
@@ -912,10 +895,7 @@ flutter:
     // tvos/Runner/ directory the ObjC registrant is written into.
     FlutterProject seedFfiProject({
       required bool hasPackageSwift,
-      List<String> ffiSymbols = const <String>[
-        'native_gadget_init',
-        'native_gadget_version',
-      ],
+      List<String> ffiSymbols = const <String>['native_gadget_init', 'native_gadget_version'],
     }) {
       final Directory projectDir = fileSystem.directory('/p')..createSync();
       projectDir.childDirectory('tvos').childDirectory('Runner').createSync(recursive: true);
@@ -937,9 +917,9 @@ $symbolsYaml
       final Directory tvosDir = pkgDir.childDirectory('tvos')..createSync();
       tvosDir.childFile('native_gadget.podspec').writeAsStringSync('# podspec');
       if (hasPackageSwift) {
-        tvosDir.childFile('Package.swift').writeAsStringSync(
-          'let package = Package(name: "native_gadget")\n',
-        );
+        tvosDir
+            .childFile('Package.swift')
+            .writeAsStringSync('let package = Package(name: "native_gadget")\n');
       }
 
       writePubGetOutput(
@@ -1033,10 +1013,7 @@ $symbolsYaml
         // A method-channel-only app must produce byte-for-byte the same
         // registrant as before this feature — no stray FFI block.
         final Directory projectDir = fileSystem.directory('/p')..createSync();
-        projectDir
-            .childDirectory('tvos')
-            .childDirectory('Runner')
-            .createSync(recursive: true);
+        projectDir.childDirectory('tvos').childDirectory('Runner').createSync(recursive: true);
         projectDir.childFile('pubspec.yaml').writeAsStringSync('name: app\n');
         writePubGetOutput(
           fileSystem.directory('/p/.dart_tool'),
@@ -1046,10 +1023,7 @@ $symbolsYaml
         final FlutterProject project = FlutterProject.fromDirectory(projectDir);
         await ensureReadyForTvosTooling(project);
 
-        expect(
-          registrantOf(project),
-          isNot(contains('_flutterTvosFfiForcedReferences')),
-        );
+        expect(registrantOf(project), isNot(contains('_flutterTvosFfiForcedReferences')));
       },
       overrides: <Type, Generator>{
         FileSystem: () => fileSystem,
@@ -1118,10 +1092,7 @@ flutter:
       'omits the guard when there are no method-channel plugins',
       () async {
         final Directory projectDir = fileSystem.directory('/p')..createSync();
-        projectDir
-            .childDirectory('tvos')
-            .childDirectory('Runner')
-            .createSync(recursive: true);
+        projectDir.childDirectory('tvos').childDirectory('Runner').createSync(recursive: true);
         projectDir.childFile('pubspec.yaml').writeAsStringSync('name: app\n');
         writePubGetOutput(
           fileSystem.directory('/p/.dart_tool'),
@@ -1131,10 +1102,7 @@ flutter:
         final FlutterProject project = FlutterProject.fromDirectory(projectDir);
         await ensureReadyForTvosTooling(project);
 
-        expect(
-          registrantOf(project),
-          isNot(contains('__flutter_tvos_engine_probe__')),
-        );
+        expect(registrantOf(project), isNot(contains('__flutter_tvos_engine_probe__')));
       },
       overrides: <Type, Generator>{
         FileSystem: () => fileSystem,
@@ -1182,7 +1150,8 @@ flutter:
         expect(
           marker,
           isNotNull,
-          reason: 'the registrant must carry a well-formed `// @dart = X.Y` '
+          reason:
+              'the registrant must carry a well-formed `// @dart = X.Y` '
               'marker on its own line',
         );
 
@@ -1195,7 +1164,8 @@ flutter:
         expect(
           <String>[marker!.group(1)!, marker.group(2)!],
           <String>['${sdk.major}', '${sdk.minor}'],
-          reason: 'the marker must come from the SDK in use, not a literal — a '
+          reason:
+              'the marker must come from the SDK in use, not a literal — a '
               'hardcoded value breaks the kernel compile on any Flutter whose '
               'Dart is older ("language version X.Y is too high")',
         );

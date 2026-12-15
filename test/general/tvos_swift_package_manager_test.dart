@@ -34,14 +34,20 @@ void main() {
 
       final String manifest = pkg.childFile('Package.swift').readAsStringSync();
       expect(manifest, contains('name: "FlutterFramework"'));
-      expect(manifest, contains('.library(name: "FlutterFramework", targets: ["FlutterFramework"])'));
+      expect(
+        manifest,
+        contains('.library(name: "FlutterFramework", targets: ["FlutterFramework"])'),
+      );
       expect(manifest, contains('.target(name: "FlutterFramework")'));
       expect(manifest, isNot(contains('binaryTarget')));
 
       // SwiftPM refuses a target without a sources directory.
       expect(
-        pkg.childDirectory('Sources').childDirectory('FlutterFramework')
-            .childFile('FlutterFramework.swift').existsSync(),
+        pkg
+            .childDirectory('Sources')
+            .childDirectory('FlutterFramework')
+            .childFile('FlutterFramework.swift')
+            .existsSync(),
         isTrue,
       );
       expect(pkg.childLink('Flutter.xcframework').existsSync(), isFalse);
@@ -79,7 +85,10 @@ void main() {
 
         final String manifest = pkg.childFile('Package.swift').readAsStringSync();
         expect(manifest, contains('name: "FlutterFramework"'));
-        expect(manifest, contains('.binaryTarget(name: "FlutterFramework", path: "Flutter.xcframework")'));
+        expect(
+          manifest,
+          contains('.binaryTarget(name: "FlutterFramework", path: "Flutter.xcframework")'),
+        );
 
         final Link link = pkg.childLink('Flutter.xcframework');
         expect(link.existsSync(), isTrue);
@@ -111,7 +120,10 @@ void main() {
         packageDirectory: pkg,
         flutterFrameworkRelativePath: '../FlutterFramework',
         plugins: <TvosSpmPlugin>[
-          TvosSpmPlugin(name: 'shared_preferences_tvos', packagePath: pluginAt('shared_preferences_tvos').path),
+          TvosSpmPlugin(
+            name: 'shared_preferences_tvos',
+            packagePath: pluginAt('shared_preferences_tvos').path,
+          ),
           TvosSpmPlugin(name: 'url_launcher_tvos', packagePath: pluginAt('url_launcher_tvos').path),
         ],
       );
@@ -126,12 +138,26 @@ void main() {
       expect(manifest, contains('.product(name: "FlutterFramework", package: "FlutterFramework")'));
 
       // Plugin package deps reference the symlinked relative path.
-      expect(manifest, contains('.package(name: "shared_preferences_tvos", path: ".packages/shared_preferences_tvos")'));
-      expect(manifest, contains('.package(name: "url_launcher_tvos", path: ".packages/url_launcher_tvos")'));
+      expect(
+        manifest,
+        contains(
+          '.package(name: "shared_preferences_tvos", path: ".packages/shared_preferences_tvos")',
+        ),
+      );
+      expect(
+        manifest,
+        contains('.package(name: "url_launcher_tvos", path: ".packages/url_launcher_tvos")'),
+      );
 
       // Plugin PRODUCT names are hyphenated (SwiftPM CFBundleIdentifier rule).
-      expect(manifest, contains('.product(name: "shared-preferences-tvos", package: "shared_preferences_tvos")'));
-      expect(manifest, contains('.product(name: "url-launcher-tvos", package: "url_launcher_tvos")'));
+      expect(
+        manifest,
+        contains('.product(name: "shared-preferences-tvos", package: "shared_preferences_tvos")'),
+      );
+      expect(
+        manifest,
+        contains('.product(name: "url-launcher-tvos", package: "url_launcher_tvos")'),
+      );
     });
 
     test('symlinks each plugin under .packages/ and writes a sources placeholder', () {

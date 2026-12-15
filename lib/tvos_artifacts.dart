@@ -72,8 +72,7 @@ class TvosArtifacts extends CachedArtifacts {
     // `Member not found: 'isTvOS'` while compiling fine in profile/release.
     // Pointing debug at the same patched SDK (which `host_debug_unopt` already
     // ships) makes the getter exist in every mode.
-    if (artifact == Artifact.flutterPatchedSdkPath ||
-        artifact == Artifact.platformKernelDill) {
+    if (artifact == Artifact.flutterPatchedSdkPath || artifact == Artifact.platformKernelDill) {
       final String patchedSdkDir = _hostPatchedSdkDirectory(mode ?? BuildMode.debug);
       if (artifact == Artifact.platformKernelDill) {
         return _fileSystem.path.join(patchedSdkDir, 'platform_strong.dill');

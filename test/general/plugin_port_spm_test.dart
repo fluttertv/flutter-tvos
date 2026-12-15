@@ -40,10 +40,7 @@ flutter:
         pluginClass: GizmoPlugin
         dartPluginClass: GizmoIOS
 ''');
-  dir
-      .childDirectory('ios')
-      .childDirectory('Classes')
-      .childFile('GizmoPlugin.swift')
+  dir.childDirectory('ios').childDirectory('Classes').childFile('GizmoPlugin.swift')
     ..parent.createSync(recursive: true)
     ..writeAsStringSync('''
 import Flutter

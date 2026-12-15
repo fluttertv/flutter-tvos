@@ -74,13 +74,15 @@ String _from1122() =>
 
 /// The 1.12.2 phase with a line of the user's own, so the migration leaves it
 /// alone: a project whose Xcode build does not embed code assets.
-String _edited1122() => _withEmbedScript('${earlierEmbedFlutterFrameworkScripts['1.9.0-1.12.2']!}echo mine\\n');
+String _edited1122() =>
+    _withEmbedScript('${earlierEmbedFlutterFrameworkScripts['1.9.0-1.12.2']!}echo mine\\n');
 
 /// The template with the phase's script kept in a file of the project.
 String _scriptInAFile() => _withEmbedScript(r'/bin/sh \"${PROJECT_DIR}/scripts/embed.sh\"\n');
 
 /// The template with the phase renamed.
-String _renamedPhase() => _renderedTemplate().replaceAll('Embed Flutter.framework', 'Embed Flutter and code assets');
+String _renamedPhase() =>
+    _renderedTemplate().replaceAll('Embed Flutter.framework', 'Embed Flutter and code assets');
 
 /// An edited 1.12.2 phase for the engine, and a second phase of the Runner
 /// target that embeds the code assets.
@@ -105,7 +107,10 @@ String _secondPhase() {
   final String project = _edited1122();
   expect(project, contains(embedEntry));
   return project
-      .replaceFirst(embedEntry, '$embedEntry\t\t\t\t1234567890ABCDEF12345678 /* Embed code assets */,\n')
+      .replaceFirst(
+        embedEntry,
+        '$embedEntry\t\t\t\t1234567890ABCDEF12345678 /* Embed code assets */,\n',
+      )
       .replaceFirst(
         '/* End PBXShellScriptBuildPhase section */',
         '$phase/* End PBXShellScriptBuildPhase section */',
@@ -115,10 +120,16 @@ String _secondPhase() {
 /// [pbxproj] converted to the XML property-list format, which Xcode reads as
 /// well and tools such as the xcodeproj gem can write.
 String _asXml(String pbxproj) {
-  final Directory dir = const local.LocalFileSystem().systemTempDirectory.createTempSync('tvos_xml.');
+  final Directory dir = const local.LocalFileSystem().systemTempDirectory.createTempSync(
+    'tvos_xml.',
+  );
   try {
     final File file = dir.childFile('project.pbxproj')..writeAsStringSync(pbxproj);
-    final io.ProcessResult result = io.Process.runSync('plutil', <String>['-convert', 'xml1', file.path]);
+    final io.ProcessResult result = io.Process.runSync('plutil', <String>[
+      '-convert',
+      'xml1',
+      file.path,
+    ]);
     expect(result.exitCode, 0, reason: '${result.stderr}');
     return file.readAsStringSync();
   } finally {
@@ -294,7 +305,10 @@ void main() {
                     .childFile(framework.basename.replaceFirst('.framework', ''))
                     .readAsStringSync(),
         };
-        frameworks.childDirectory('Flutter.framework').childFile('Flutter').createSync(recursive: true);
+        frameworks
+            .childDirectory('Flutter.framework')
+            .childFile('Flutter')
+            .createSync(recursive: true);
         copyDirectory(
           fileSystem.directory('/project/tvos/Flutter/App.framework'),
           frameworks.childDirectory('App.framework'),
@@ -302,7 +316,9 @@ void main() {
         if (!xcodeEmbeds(fileSystem.file(pbxprojPath).readAsStringSync())) {
           return;
         }
-        for (final String framework in stagedCodeAssetFrameworks(fileSystem.directory(stagedPath))) {
+        for (final String framework in stagedCodeAssetFrameworks(
+          fileSystem.directory(stagedPath),
+        )) {
           if (xcodeEmbedsOnly != null && !xcodeEmbedsOnly!.contains(framework)) {
             continue;
           }
@@ -347,7 +363,9 @@ void main() {
       for (final EnvironmentType type in EnvironmentType.values) {
         for (final artifact in <Artifact>[Artifact.flutterFramework, Artifact.flutterXcframework]) {
           fileSystem
-              .directory(artifacts.getArtifactPath(artifact, mode: BuildMode.release, environmentType: type))
+              .directory(
+                artifacts.getArtifactPath(artifact, mode: BuildMode.release, environmentType: type),
+              )
               .createSync(recursive: true);
         }
       }
@@ -358,14 +376,16 @@ void main() {
         framework.childFile(name)
           ..createSync(recursive: true)
           ..writeAsStringSync('this build');
-        framework.childFile('Info.plist').writeAsStringSync(
-          codeAssetInfoPlist(
-            name: name,
-            bundleIdentifier: '$kCodeAssetBundleIdentifierPrefix$name',
-            minimumOSVersion: '15.0',
-            simulator: false,
-          ),
-        );
+        framework
+            .childFile('Info.plist')
+            .writeAsStringSync(
+              codeAssetInfoPlist(
+                name: name,
+                bundleIdentifier: '$kCodeAssetBundleIdentifierPrefix$name',
+                minimumOSVersion: '15.0',
+                simulator: false,
+              ),
+            );
       }
       fileSystem.currentDirectory = fileSystem.directory('/project');
     }
@@ -374,18 +394,22 @@ void main() {
     /// the app: [names], as that build's.
     void seedEarlierCopies(List<String> names, {bool simulator = false}) {
       for (final name in names) {
-        final Directory framework = fileSystem.directory(frameworksPath(simulator: simulator)).childDirectory('$name.framework');
+        final Directory framework = fileSystem
+            .directory(frameworksPath(simulator: simulator))
+            .childDirectory('$name.framework');
         framework.childFile(name)
           ..createSync(recursive: true)
           ..writeAsStringSync('an earlier build');
-        framework.childFile('Info.plist').writeAsStringSync(
-          codeAssetInfoPlist(
-            name: name,
-            bundleIdentifier: '$kCodeAssetBundleIdentifierPrefix$name',
-            minimumOSVersion: '15.0',
-            simulator: simulator,
-          ),
-        );
+        framework
+            .childFile('Info.plist')
+            .writeAsStringSync(
+              codeAssetInfoPlist(
+                name: name,
+                bundleIdentifier: '$kCodeAssetBundleIdentifierPrefix$name',
+                minimumOSVersion: '15.0',
+                simulator: simulator,
+              ),
+            );
       }
     }
 
@@ -412,7 +436,9 @@ void main() {
     /// The commands run after Xcode that name a code-asset framework: a copy
     /// into the app, or a signature.
     List<List<String>> codeAssetCommandsAfterXcode() {
-      final int xcode = processManager.commands.indexWhere((List<String> c) => c.first == 'xcodebuild');
+      final int xcode = processManager.commands.indexWhere(
+        (List<String> c) => c.first == 'xcodebuild',
+      );
       return <List<String>>[
         if (xcode >= 0)
           for (final List<String> c in processManager.commands.skip(xcode + 1))
@@ -425,7 +451,8 @@ void main() {
       Artifacts: () => artifacts,
       Logger: () => logger,
       ProcessManager: () => processManager,
-      PlistParser: () => PlistParser(fileSystem: fileSystem, processManager: processManager, logger: logger),
+      PlistParser: () =>
+          PlistParser(fileSystem: fileSystem, processManager: processManager, logger: logger),
       Platform: () => FakePlatform(
         operatingSystem: 'macos',
         environment: <String, String>{
@@ -457,9 +484,17 @@ void main() {
           expect(ranXcode(), isTrue);
           expect(inApp('foo'), 'this build, signed by Xcode');
           expect(inApp('bar'), 'this build, signed by Xcode');
-          expect(codeAssetCommandsAfterXcode(), isEmpty, reason: 'nothing changes the app after Xcode');
+          expect(
+            codeAssetCommandsAfterXcode(),
+            isEmpty,
+            reason: 'nothing changes the app after Xcode',
+          );
           expect(logger.warningText, isNot(contains('foo.framework')));
-          expect(fileSystem.file(pbxprojPath).readAsStringSync(), project.value(), reason: 'the project is not rewritten');
+          expect(
+            fileSystem.file(pbxprojPath).readAsStringSync(),
+            project.value(),
+            reason: 'the project is not rewritten',
+          );
         },
         overrides: overrides(),
       );
@@ -469,7 +504,8 @@ void main() {
       'a signed device build of a project from 1.12.2 updates the phase before Xcode runs',
       () async {
         seedProject(_from1122());
-        xcodeEmbeds = (String pbxproj) => pbxproj.contains(pbxprojEscapeScript(kCodeAssetEmbedScript));
+        xcodeEmbeds = (String pbxproj) =>
+            pbxproj.contains(pbxprojEscapeScript(kCodeAssetEmbedScript));
 
         await build();
 
@@ -508,37 +544,47 @@ void main() {
 
         await expectLater(
           build(),
-          throwsToolExit(message: 'The Xcode build did not embed bar.framework, foo.framework, code assets'),
+          throwsToolExit(
+            message: 'The Xcode build did not embed bar.framework, foo.framework, code assets',
+          ),
         );
 
         expect(ranXcode(), isTrue, reason: 'it stops after Xcode, not before');
-        expect(inAppWhenXcodeStarted, isEmpty, reason: "an earlier build's copy does not pass for this one's");
-        expect(codeAssetCommandsAfterXcode(), isEmpty, reason: 'nothing is copied into or signed in an app Xcode signed');
+        expect(
+          inAppWhenXcodeStarted,
+          isEmpty,
+          reason: "an earlier build's copy does not pass for this one's",
+        );
+        expect(
+          codeAssetCommandsAfterXcode(),
+          isEmpty,
+          reason: 'nothing is copied into or signed in an app Xcode signed',
+        );
         expect(inApp('foo'), '(missing)');
         expect(inApp('bar'), '(missing)');
-        expect(fileSystem.file(pbxprojPath).readAsStringSync(), _edited1122(), reason: 'an edited phase is left alone');
+        expect(
+          fileSystem.file(pbxprojPath).readAsStringSync(),
+          _edited1122(),
+          reason: 'an edited phase is left alone',
+        );
       },
       overrides: overrides(),
     );
 
-    testUsingContext(
-      'the stop after Xcode prints the lines to add to the phase',
-      () async {
-        seedProject(_edited1122());
-        xcodeEmbeds = (_) => false;
+    testUsingContext('the stop after Xcode prints the lines to add to the phase', () async {
+      seedProject(_edited1122());
+      xcodeEmbeds = (_) => false;
 
-        ToolExit? error;
-        try {
-          await build();
-        } on ToolExit catch (e) {
-          error = e;
-        }
+      ToolExit? error;
+      try {
+        await build();
+      } on ToolExit catch (e) {
+        error = e;
+      }
 
-        expect(error?.message, contains(kCodeAssetEmbedScript));
-        expect(error?.message, contains('"Embed Flutter.framework" Run Script phase'));
-      },
-      overrides: overrides(),
-    );
+      expect(error?.message, contains(kCodeAssetEmbedScript));
+      expect(error?.message, contains('"Embed Flutter.framework" Run Script phase'));
+    }, overrides: overrides());
 
     testUsingContext(
       'a signed device build stops after Xcode when Xcode embedded only some of them',

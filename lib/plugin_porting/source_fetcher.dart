@@ -31,12 +31,7 @@ class SourceSpec {
   /// [fromPub], [fromGit] must be set; [ref] is only valid with
   /// [fromGit]. Throws [SourceFetchError] with an actionable message
   /// otherwise.
-  factory SourceSpec.parse({
-    String? positional,
-    String? fromPub,
-    String? fromGit,
-    String? ref,
-  }) {
+  factory SourceSpec.parse({String? positional, String? fromPub, String? fromGit, String? ref}) {
     String? norm(String? s) => (s != null && s.trim().isNotEmpty) ? s.trim() : null;
     positional = norm(positional);
     fromPub = norm(fromPub);
@@ -92,14 +87,14 @@ class SourceSpec {
 
   /// `git clone` argv targeting [destPath]. Shallow; honours [ref].
   List<String> gitCloneArgs(String destPath) => <String>[
-        'git',
-        'clone',
-        '--depth',
-        '1',
-        if (ref != null) ...<String>['--branch', ref!],
-        identifier,
-        destPath,
-      ];
+    'git',
+    'clone',
+    '--depth',
+    '1',
+    if (ref != null) ...<String>['--branch', ref!],
+    identifier,
+    destPath,
+  ];
 }
 
 /// Resolves a [SourceSpec] to an on-disk directory the rest of the porter
@@ -109,9 +104,9 @@ class SourceFetcher {
     required FileSystem fileSystem,
     required ProcessManager processManager,
     required Logger logger,
-  })  : _fs = fileSystem,
-        _pm = processManager,
-        _log = logger;
+  }) : _fs = fileSystem,
+       _pm = processManager,
+       _log = logger;
 
   final FileSystem _fs;
   final ProcessManager _pm;
@@ -136,21 +131,19 @@ class SourceFetcher {
 
   Future<Directory> _fetchGit(SourceSpec spec, Directory workDir) async {
     final Directory dest = workDir.childDirectory(spec.derivedName);
-    _log.printStatus('Cloning ${spec.identifier}'
-        '${spec.ref != null ? ' @ ${spec.ref}' : ''} …');
+    _log.printStatus(
+      'Cloning ${spec.identifier}'
+      '${spec.ref != null ? ' @ ${spec.ref}' : ''} …',
+    );
     final ProcessResult r = await _pm.run(
       spec.gitCloneArgs(dest.path),
       workingDirectory: workDir.path,
     );
     if (r.exitCode != 0) {
-      throw SourceFetchError(
-        'git clone failed (exit ${r.exitCode}):\n${r.stderr}',
-      );
+      throw SourceFetchError('git clone failed (exit ${r.exitCode}):\n${r.stderr}');
     }
     if (!dest.existsSync()) {
-      throw SourceFetchError(
-        'git clone reported success but ${dest.path} is missing.',
-      );
+      throw SourceFetchError('git clone reported success but ${dest.path} is missing.');
     }
     return dest;
   }
@@ -159,8 +152,7 @@ class SourceFetcher {
     // pub has no "download one package's source" command, so resolve it
     // through a throwaway probe project and read the resolved location
     // out of package_config.json.
-    final Directory probe = workDir.childDirectory('_pub_probe')
-      ..createSync(recursive: true);
+    final Directory probe = workDir.childDirectory('_pub_probe')..createSync(recursive: true);
     probe.childFile('pubspec.yaml').writeAsStringSync('''
 name: _flutter_tvos_port_probe
 environment:
@@ -169,19 +161,18 @@ dependencies:
   ${spec.identifier}: any
 ''');
     _log.printStatus('Fetching ${spec.identifier} from pub.dev …');
-    final ProcessResult r = await _pm.run(
-      <String>['dart', 'pub', 'get'],
-      workingDirectory: probe.path,
-    );
+    final ProcessResult r = await _pm.run(<String>[
+      'dart',
+      'pub',
+      'get',
+    ], workingDirectory: probe.path);
     if (r.exitCode != 0) {
       throw SourceFetchError(
         '`dart pub get` failed for ${spec.identifier} (exit ${r.exitCode}):\n'
         '${r.stderr}',
       );
     }
-    final File cfg = probe
-        .childDirectory('.dart_tool')
-        .childFile('package_config.json');
+    final File cfg = probe.childDirectory('.dart_tool').childFile('package_config.json');
     if (!cfg.existsSync()) {
       throw SourceFetchError(
         'pub did not write package_config.json; cannot locate '
@@ -215,9 +206,7 @@ dependencies:
         final rootUri = (p['rootUri'] ?? '') as String;
         final Uri base = packageConfig.parent.uri;
         final Uri resolved = base.resolveUri(Uri.parse(rootUri));
-        return _fs.directory(
-          resolved.scheme == 'file' ? resolved.toFilePath() : resolved.path,
-        );
+        return _fs.directory(resolved.scheme == 'file' ? resolved.toFilePath() : resolved.path);
       }
     }
     throw SourceFetchError(

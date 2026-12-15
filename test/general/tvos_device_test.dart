@@ -141,7 +141,11 @@ void main() {
 
     // The environment reaches the device through the Platform override, not the
     // constructor — the device reads it via globals at call time.
-    void testEnv(String description, Map<String, String> environment, void Function(TvosDevice) body) {
+    void testEnv(
+      String description,
+      Map<String, String> environment,
+      void Function(TvosDevice) body,
+    ) {
       testUsingContext(
         description,
         () async {
@@ -159,28 +163,34 @@ void main() {
       expect(logger.warningText, isEmpty);
     });
 
-    testEnv('honours a valid override', <String, String>{
-      'FLUTTER_TVOS_MDNS_TIMEOUT_SECONDS': '15',
-    }, (TvosDevice device) {
-      expect(device.resolveMdnsTimeoutForTesting(), const Duration(seconds: 15));
-      expect(logger.warningText, isEmpty);
-    });
+    testEnv(
+      'honours a valid override',
+      <String, String>{'FLUTTER_TVOS_MDNS_TIMEOUT_SECONDS': '15'},
+      (TvosDevice device) {
+        expect(device.resolveMdnsTimeoutForTesting(), const Duration(seconds: 15));
+        expect(logger.warningText, isEmpty);
+      },
+    );
 
-    testEnv('warns and falls back on a non-numeric override', <String, String>{
-      'FLUTTER_TVOS_MDNS_TIMEOUT_SECONDS': 'soon',
-    }, (TvosDevice device) {
-      expect(device.resolveMdnsTimeoutForTesting(), const Duration(seconds: 60));
-      expect(logger.warningText, contains('soon'));
-    });
+    testEnv(
+      'warns and falls back on a non-numeric override',
+      <String, String>{'FLUTTER_TVOS_MDNS_TIMEOUT_SECONDS': 'soon'},
+      (TvosDevice device) {
+        expect(device.resolveMdnsTimeoutForTesting(), const Duration(seconds: 60));
+        expect(logger.warningText, contains('soon'));
+      },
+    );
 
     // Zero would turn the poll loop into a single pass with no budget at all,
     // which reads as "the device never publishes" on every run.
-    testEnv('warns and falls back on a non-positive override', <String, String>{
-      'FLUTTER_TVOS_MDNS_TIMEOUT_SECONDS': '0',
-    }, (TvosDevice device) {
-      expect(device.resolveMdnsTimeoutForTesting(), const Duration(seconds: 60));
-      expect(logger.warningText, contains('positive'));
-    });
+    testEnv(
+      'warns and falls back on a non-positive override',
+      <String, String>{'FLUTTER_TVOS_MDNS_TIMEOUT_SECONDS': '0'},
+      (TvosDevice device) {
+        expect(device.resolveMdnsTimeoutForTesting(), const Duration(seconds: 60));
+        expect(logger.warningText, contains('positive'));
+      },
+    );
   });
 
   // devicectl keeps reporting `potentialHostnames` for a paired Apple TV long
@@ -194,12 +204,7 @@ void main() {
     late TvosDevice device;
 
     setUp(() {
-      device = TvosDevice(
-        'tv',
-        name: 'Apple TV',
-        logger: BufferLogger.test(),
-        isSimulator: false,
-      );
+      device = TvosDevice('tv', name: 'Apple TV', logger: BufferLogger.test(), isSimulator: false);
     });
 
     testWithoutContext('accepts a numeric address', () async {
@@ -210,9 +215,7 @@ void main() {
 
     testWithoutContext('rejects a coredevice name that does not resolve', () async {
       expect(
-        await device.hostResolvesForTesting(
-          'flutter-tvos-no-such-device.coredevice.local',
-        ),
+        await device.hostResolvesForTesting('flutter-tvos-no-such-device.coredevice.local'),
         isFalse,
       );
     });

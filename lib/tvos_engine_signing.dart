@@ -91,10 +91,7 @@ class TvosEngineSigner {
     if (result.exitCode != 0) {
       return const <({String hash, String name})>[];
     }
-    return LineSplitter.split(result.stdout.toString())
-        .map(_parseIdentity)
-        .nonNulls
-        .toList();
+    return LineSplitter.split(result.stdout.toString()).map(_parseIdentity).nonNulls.toList();
   }
 
   /// The identity to sign the engine with, or `null` when there is none and the
@@ -216,11 +213,7 @@ class TvosEngineSigner {
       return false;
     }
     // codesign writes its display output to stderr.
-    final ProcessResult result = _processManager.runSync(<String>[
-      'codesign',
-      '-dvv',
-      bundle.path,
-    ]);
+    final ProcessResult result = _processManager.runSync(<String>['codesign', '-dvv', bundle.path]);
     return result.stderr.toString().contains('Authority=$identityName');
   }
 

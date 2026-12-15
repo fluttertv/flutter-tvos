@@ -34,11 +34,8 @@ void main() {
     BuildTargets: () => const BuildTargetsImpl(),
   };
 
-  List<FlutterCommand> build() => tvosCommands(
-    toolDependencies: contextToolDependencies(),
-    verbose: false,
-    verboseHelp: false,
-  );
+  List<FlutterCommand> build() =>
+      tvosCommands(toolDependencies: contextToolDependencies(), verbose: false, verboseHelp: false);
 
   Set<String> buildNames() => build().map((FlutterCommand c) => c.name).toSet();
 
@@ -53,7 +50,6 @@ void main() {
     expect(buildNames(), isNot(contains('channel')));
     expect(buildNames(), isNot(contains('downgrade')));
   }, overrides: overrides);
-
 
   testUsingContext('upgrade is the tvOS override, not the stock command', () {
     final FlutterCommand upgrade = build().firstWhere((FlutterCommand c) => c.name == 'upgrade');

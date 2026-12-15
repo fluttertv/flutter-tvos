@@ -30,6 +30,7 @@ import 'tvos_application_package.dart';
 import 'tvos_build_info.dart';
 import 'tvos_builder.dart';
 import 'tvos_device_support.dart';
+import 'tvos_vm_service_forward.dart';
 
 /// A log reader that captures logs from a physical tvOS device via devicectl.
 ///
@@ -109,15 +110,9 @@ class TvosPhysicalDeviceLogReader implements DeviceLogReader {
       // - enable-dart-profiling so DevTools timeline is populated.
       // - disable-service-auth-codes drops the URL path token, making it
       //   easy to construct the final URI from mDNS host:port.
-      // - disable-service-origin-check: the VM Service refuses any request
-      //   whose Host header is not localhost or the address it bound to. It
-      //   binds to 0.0.0.0 here and the Mac reaches it at the Apple TV's LAN
-      //   address, so without this every connection gets 403 "forbidden
-      //   origin" and the run stops at "Connecting to the VM Service".
       '--enable-dart-profiling',
       '--disable-service-auth-codes',
       '--vm-service-host=0.0.0.0',
-      '--disable-service-origin-check',
     ];
     _logProcess = await globals.processManager.start(cmd);
 
@@ -970,7 +965,7 @@ class TvosDevice extends Device {
         }
         if (xcodeUri != null) {
           logger.printTrace('VM service (via Xcode + mDNS) available at: $xcodeUri');
-          return LaunchResult.succeeded(vmServiceUri: xcodeUri);
+          return LaunchResult.succeeded(vmServiceUri: await _throughLoopback(xcodeUri));
         }
         // Returning succeeded() with no vmServiceUri makes the resident runner
         // report success while hot reload / DevTools silently do nothing — warn
@@ -1048,7 +1043,7 @@ class TvosDevice extends Device {
           'is simply slow to publish.',
         );
       }
-      vmServiceUri = reachable;
+      vmServiceUri = await _throughLoopback(reachable);
     }
 
     if (vmServiceUri != null) {
@@ -1074,7 +1069,42 @@ class TvosDevice extends Device {
   /// the Xcode debugger can take the device over cleanly. Killing the
   /// `--console` launch process (held by the log reader) terminates the
   /// `--start-stopped` app instance on the device.
+  TvosVmServiceForward? _vmServiceForward;
+
+  /// Returns a loopback URI that relays to [deviceUri], the VM Service at the
+  /// Apple TV's own address. The service refuses requests addressed to that
+  /// address; see [TvosVmServiceForward]. If the relay cannot be set up the
+  /// device URI is returned as it is, and the connection fails with the
+  /// service's 403 rather than with nothing to go on.
+  Future<Uri> _throughLoopback(Uri deviceUri) async {
+    await _closeVmServiceForward();
+    try {
+      final TvosVmServiceForward forward = _vmServiceForward = await vmServiceForwardFactory(
+        deviceUri.host,
+        deviceUri.port,
+      );
+      final Uri local = forward.rewrite(deviceUri);
+      logger.printTrace('Relaying $local to the VM Service at $deviceUri');
+      return local;
+    } on Object catch (e) {
+      logger.printTrace('Could not relay the VM Service through loopback: $e');
+      return deviceUri;
+    }
+  }
+
+  /// How [_throughLoopback] opens a relay. Replaced in tests.
+  @visibleForTesting
+  Future<TvosVmServiceForward> Function(String host, int port) vmServiceForwardFactory =
+      (String host, int port) => TvosVmServiceForward.start(deviceHost: host, devicePort: port);
+
+  Future<void> _closeVmServiceForward() async {
+    final TvosVmServiceForward? forward = _vmServiceForward;
+    _vmServiceForward = null;
+    await forward?.close();
+  }
+
   Future<void> _teardownDeviceLaunch() async {
+    unawaited(_closeVmServiceForward());
     _lldb?.exit();
     _lldb = null;
     unawaited(_lldbLogForwarder?.exit());
@@ -1165,13 +1195,9 @@ class TvosDevice extends Device {
     // - drop the VM Service auth token so a bare host:port from mDNS connects
     //   (without this the connection is rejected: "ended too early").
     // - enable Dart profiling so DevTools' timeline works.
-    // - accept a request addressed to the Apple TV's LAN address: the VM
-    //   Service otherwise answers 403 to any Host that is not localhost or the
-    //   address it bound to, which here is 0.0.0.0.
     for (final flag in <String>[
       '--vm-service-host=0.0.0.0',
       '--disable-service-auth-codes',
-      '--disable-service-origin-check',
       '--enable-dart-profiling',
     ]) {
       if (!launchArguments.contains(flag)) {
@@ -1801,6 +1827,7 @@ class TvosDevice extends Device {
   @override
   Future<void> dispose() async {
     _logReader?.dispose();
+    unawaited(_closeVmServiceForward());
     // dispose() runs on abnormal teardown, `flutter-tvos attach` exit, and
     // hot-restart — paths where stopApp() may not fire. If the Xcode debugger
     // fallback was active, exit it here too so the osascript automation process

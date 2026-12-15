@@ -181,12 +181,15 @@ void main() {
       <String>['--machine', '--version'],
       <String>['-v', 'devices', '--machine'],
     ]) {
-      testWithoutContext('`${args.join(' ')}` gets the MachineOutputLogger run and attach require', () {
-        final Logger logger = fromArgs(args);
-        expect(logger, isA<MachineOutputLogger>());
-        expect(asLogger<MachineOutputLogger>(logger), same(logger));
-        expect(asLogger<TvosCategoryRewritingLogger>(logger), isA<TvosCategoryRewritingLogger>());
-      });
+      testWithoutContext(
+        '`${args.join(' ')}` gets the MachineOutputLogger run and attach require',
+        () {
+          final Logger logger = fromArgs(args);
+          expect(logger, isA<MachineOutputLogger>());
+          expect(asLogger<MachineOutputLogger>(logger), same(logger));
+          expect(asLogger<TvosCategoryRewritingLogger>(logger), isA<TvosCategoryRewritingLogger>());
+        },
+      );
     }
 
     testWithoutContext('`devices` gets the rewriting logger over the terminal', () {

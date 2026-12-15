@@ -41,12 +41,9 @@ void main() {
   // The member app's own .dart_tool/ holds only workspace_ref.json, exactly
   // as `dart pub get` writes it — no package_config.json.
   FlutterProject seedWorkspace() {
-    final Directory app = fileSystem.directory('/ws/app')
-      ..createSync(recursive: true);
+    final Directory app = fileSystem.directory('/ws/app')..createSync(recursive: true);
     app.childDirectory('tvos').createSync();
-    app.childFile('pubspec.yaml').writeAsStringSync(
-      'name: app\nresolution: workspace\n',
-    );
+    app.childFile('pubspec.yaml').writeAsStringSync('name: app\nresolution: workspace\n');
 
     final Directory plugin = fileSystem.directory('/ws/plugins/gizmo_tvos')
       ..createSync(recursive: true);
@@ -60,12 +57,14 @@ flutter:
 ''');
     final Directory pluginTvos = plugin.childDirectory('tvos')..createSync();
     pluginTvos.childFile('gizmo_tvos.podspec').writeAsStringSync('# podspec');
-    pluginTvos.childFile('Package.swift').writeAsStringSync(
-      'let package = Package(\n'
-      '  name: "gizmo_tvos",\n'
-      '  products: [.library(name: "gizmo-tvos", targets: ["gizmo_tvos"])]\n'
-      ')\n',
-    );
+    pluginTvos
+        .childFile('Package.swift')
+        .writeAsStringSync(
+          'let package = Package(\n'
+          '  name: "gizmo_tvos",\n'
+          '  products: [.library(name: "gizmo-tvos", targets: ["gizmo_tvos"])]\n'
+          ')\n',
+        );
 
     // package_config.json hoisted to the workspace root, with rootUris
     // *relative to the root's .dart_tool/* — the shape pub writes for a
@@ -77,10 +76,7 @@ flutter:
           'configVersion': 2,
           'packages': <Map<String, String>>[
             <String, String>{'name': 'app', 'rootUri': '../app'},
-            <String, String>{
-              'name': 'gizmo_tvos',
-              'rootUri': '../plugins/gizmo_tvos',
-            },
+            <String, String>{'name': 'gizmo_tvos', 'rootUri': '../plugins/gizmo_tvos'},
           ],
         }),
       );
@@ -91,20 +87,23 @@ flutter:
       ..createSync(recursive: true)
       ..writeAsStringSync(json.encode(<String, String>{'workspaceRoot': '../..'}));
 
-    fileSystem.directory('/ws/.dart_tool').childFile('package_graph.json').writeAsStringSync(
-      json.encode(<String, dynamic>{
-        'configVersion': 1,
-        'roots': <String>['app'],
-        'packages': <Map<String, Object>>[
-          <String, Object>{
-            'name': 'app',
-            'dependencies': <String>['gizmo_tvos'],
-            'devDependencies': <String>[],
-          },
-          <String, Object>{'name': 'gizmo_tvos', 'dependencies': <String>[]},
-        ],
-      }),
-    );
+    fileSystem
+        .directory('/ws/.dart_tool')
+        .childFile('package_graph.json')
+        .writeAsStringSync(
+          json.encode(<String, dynamic>{
+            'configVersion': 1,
+            'roots': <String>['app'],
+            'packages': <Map<String, Object>>[
+              <String, Object>{
+                'name': 'app',
+                'dependencies': <String>['gizmo_tvos'],
+                'devDependencies': <String>[],
+              },
+              <String, Object>{'name': 'gizmo_tvos', 'dependencies': <String>[]},
+            ],
+          }),
+        );
 
     return FlutterProject.fromDirectory(app);
   }

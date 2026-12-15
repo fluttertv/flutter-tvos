@@ -82,42 +82,36 @@ flutter:
 
       await const TvosCopyFlutterBundle().build(environment);
 
-      expect(
-        fileSystem.file('${environment.outputDir.path}/shaders/ripple.frag'),
-        exists,
-      );
+      expect(fileSystem.file('${environment.outputDir.path}/shaders/ripple.frag'), exists);
       expect(globals.processManager, hasNoRemainingExpectations);
     },
     overrides: <Type, Generator>{
       FileSystem: () => fileSystem,
       Platform: () => FakePlatform(),
       ProcessManager: () => FakeProcessManager.list(<FakeCommand>[
-            FakeCommand(
-              // 9 args: impellerc + [--runtime-stage-metal] + 7 fixed flags.
-              command: <Pattern>[
-                RegExp(r'.*impellerc.*'),
-                ...List<Pattern>.filled(8, RegExp(r'.*')),
-              ],
-              onRun: (List<String> args) {
-                // The whole point: iOS/Metal shader target, never the
-                // android SkSL/GLES/Vulkan stages.
-                expect(args, contains('--runtime-stage-metal'));
-                expect(args, isNot(contains('--runtime-stage-gles')));
-                expect(args, isNot(contains('--runtime-stage-gles3')));
-                expect(args, isNot(contains('--runtime-stage-vulkan')));
-                expect(args, isNot(contains('--sksl')));
-                // Materialize the compiler outputs so the bundle can include
-                // the shader (FakeProcessManager won't create them).
-                for (final arg in args) {
-                  if (arg.startsWith('--sl=')) {
-                    fileSystem.file(arg.substring('--sl='.length)).createSync(recursive: true);
-                  } else if (arg.startsWith('--spirv=')) {
-                    fileSystem.file(arg.substring('--spirv='.length)).createSync(recursive: true);
-                  }
-                }
-              },
-            ),
-          ]),
+        FakeCommand(
+          // 9 args: impellerc + [--runtime-stage-metal] + 7 fixed flags.
+          command: <Pattern>[RegExp(r'.*impellerc.*'), ...List<Pattern>.filled(8, RegExp(r'.*'))],
+          onRun: (List<String> args) {
+            // The whole point: iOS/Metal shader target, never the
+            // android SkSL/GLES/Vulkan stages.
+            expect(args, contains('--runtime-stage-metal'));
+            expect(args, isNot(contains('--runtime-stage-gles')));
+            expect(args, isNot(contains('--runtime-stage-gles3')));
+            expect(args, isNot(contains('--runtime-stage-vulkan')));
+            expect(args, isNot(contains('--sksl')));
+            // Materialize the compiler outputs so the bundle can include
+            // the shader (FakeProcessManager won't create them).
+            for (final arg in args) {
+              if (arg.startsWith('--sl=')) {
+                fileSystem.file(arg.substring('--sl='.length)).createSync(recursive: true);
+              } else if (arg.startsWith('--spirv=')) {
+                fileSystem.file(arg.substring('--spirv='.length)).createSync(recursive: true);
+              }
+            }
+          },
+        ),
+      ]),
     },
   );
 }

@@ -205,10 +205,7 @@ void main() {
         ).run(<String>['create', '--no-pub', '--platforms=ios', '.']);
 
         // Upstream resolves this one correctly even without the fix.
-        expect(
-          projectDir.childFile('pubspec.yaml').readAsLinesSync().first,
-          'name: my_tv_app',
-        );
+        expect(projectDir.childFile('pubspec.yaml').readAsLinesSync().first, 'name: my_tv_app');
 
         // These two came from our `name` and were `.` before the fix.
         final Directory runner = projectDir.childDirectory('tvos');
@@ -224,8 +221,7 @@ void main() {
       overrides: <Type, Generator>{
         FileSystem: () => localFileSystem,
         ProcessManager: () => processManager,
-        TemplatePathProvider: () =>
-            _LocalPackageConfigTemplatePathProvider(originalCwd),
+        TemplatePathProvider: () => _LocalPackageConfigTemplatePathProvider(originalCwd),
       },
     );
   });
@@ -246,9 +242,7 @@ class _LocalPackageConfigTemplatePathProvider extends TemplatePathProvider {
   @override
   Future<Directory> imageDirectory(String? name, FileSystem fileSystem, Logger logger) async {
     final PackageConfig packageConfig = await loadPackageConfigWithLogging(
-      fileSystem.file(
-        fileSystem.path.join(packageRoot, '.dart_tool', 'package_config.json'),
-      ),
+      fileSystem.file(fileSystem.path.join(packageRoot, '.dart_tool', 'package_config.json')),
       logger: logger,
     );
     final Uri? imagePackageLibDir = packageConfig['flutter_template_images']?.packageUriRoot;

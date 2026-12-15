@@ -13,8 +13,7 @@ Directory _basePluginWithExample(FileSystem fs) {
   final Directory ex = base.childDirectory('example')..createSync(recursive: true);
   ex.childDirectory('lib').childFile('main.dart')
     ..parent.createSync(recursive: true)
-    ..writeAsStringSync(
-        "import 'package:audbox/audbox.dart';\nvoid main() {}\n");
+    ..writeAsStringSync("import 'package:audbox/audbox.dart';\nvoid main() {}\n");
   ex.childDirectory('assets').childFile('sound.mp3')
     ..parent.createSync(recursive: true)
     ..writeAsStringSync('ID3');
@@ -72,8 +71,10 @@ void main() {
       expect(r.skipped, isFalse);
       final Directory exo = out.childDirectory('example');
       // Real example code + assets copied.
-      expect(exo.childDirectory('lib').childFile('main.dart').readAsStringSync(),
-          contains("import 'package:audbox/audbox.dart'"));
+      expect(
+        exo.childDirectory('lib').childFile('main.dart').readAsStringSync(),
+        contains("import 'package:audbox/audbox.dart'"),
+      );
       expect(exo.childDirectory('assets').childFile('sound.mp3').existsSync(), isTrue);
       // Other platforms dropped.
       expect(exo.childDirectory('android').existsSync(), isFalse);
@@ -110,16 +111,14 @@ void main() {
         tvosPackageName: 'audbox_tvos',
         baseVersion: '6.7.0',
       );
-      final String pub =
-          out.childDirectory('example').childFile('pubspec.yaml').readAsStringSync();
+      final String pub = out.childDirectory('example').childFile('pubspec.yaml').readAsStringSync();
       expect('audbox_tvos:'.allMatches(pub).length, 1);
       expect(pub, contains('  audbox: ^6.7.0'));
       expect(pub, isNot(contains('^6.6.0')));
     });
 
     test('strips pub-workspace + dependency_overrides monorepo wiring', () {
-      final Directory base =
-          fs.directory('/src/audbox')..createSync(recursive: true);
+      final Directory base = fs.directory('/src/audbox')..createSync(recursive: true);
       final Directory ex = base.childDirectory('example')..createSync(recursive: true);
       ex.childDirectory('lib').childFile('main.dart')
         ..parent.createSync(recursive: true)
@@ -152,8 +151,7 @@ dependency_overrides:
   audbox:
     path: ../
 ''');
-      final Directory out =
-          fs.directory('/out/audbox_tvos')..createSync(recursive: true);
+      final Directory out = fs.directory('/out/audbox_tvos')..createSync(recursive: true);
 
       final ExamplePortResult r = ExamplePorter(fileSystem: fs).port(
         basePluginDir: base,
@@ -163,10 +161,7 @@ dependency_overrides:
         baseVersion: '6.6.0',
       );
       expect(r.skipped, isFalse);
-      final String pub = out
-          .childDirectory('example')
-          .childFile('pubspec.yaml')
-          .readAsStringSync();
+      final String pub = out.childDirectory('example').childFile('pubspec.yaml').readAsStringSync();
 
       // Workspace flag and the entire overrides block are gone.
       expect(pub, isNot(contains('resolution: workspace')));

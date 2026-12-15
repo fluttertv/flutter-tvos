@@ -67,9 +67,10 @@ String _vtool(String path, String platform, {String minos = '16.0'}) => <String>
 void main() {
   group('parseVtoolBuildVersions', () {
     testWithoutContext('reads the platform and minimum OS of a thin library', () {
-      expect(parseVtoolBuildVersions(_vtool('/a.dylib', 'TVOSSIMULATOR', minos: '15.0')), <
-        MachOBuildVersion
-      >[const MachOBuildVersion(platform: 'TVOSSIMULATOR', minos: '15.0')]);
+      expect(
+        parseVtoolBuildVersions(_vtool('/a.dylib', 'TVOSSIMULATOR', minos: '15.0')),
+        <MachOBuildVersion>[const MachOBuildVersion(platform: 'TVOSSIMULATOR', minos: '15.0')],
+      );
     });
 
     testWithoutContext('reads every slice of a fat library', () {
@@ -84,14 +85,12 @@ void main() {
     });
 
     testWithoutContext('names a platform vtool prints by number', () {
-      expect(
-        parseVtoolBuildVersions(_vtool('/a.dylib', '8')).single.platform,
-        'TVOSSIMULATOR',
-      );
+      expect(parseVtoolBuildVersions(_vtool('/a.dylib', '8')).single.platform, 'TVOSSIMULATOR');
     });
 
     testWithoutContext('reads a library linked before LC_BUILD_VERSION as tvOS', () {
-      const output = '/a.dylib:\n'
+      const output =
+          '/a.dylib:\n'
           'Load command 8\n'
           '      cmd LC_VERSION_MIN_TVOS\n'
           '  cmdsize 16\n'
@@ -103,7 +102,8 @@ void main() {
     });
 
     testWithoutContext('reads an old iPhone library as IOS, so it is refused', () {
-      const output = '/a.dylib:\n'
+      const output =
+          '/a.dylib:\n'
           '      cmd LC_VERSION_MIN_IPHONEOS\n'
           '  cmdsize 16\n'
           '  version 9.0\n'
@@ -127,16 +127,18 @@ void main() {
         isNull,
       );
       expect(
-        tvosPlatformMismatch(const <MachOBuildVersion>[MachOBuildVersion(platform: 'TVOS')],
-            simulator: false),
+        tvosPlatformMismatch(const <MachOBuildVersion>[
+          MachOBuildVersion(platform: 'TVOS'),
+        ], simulator: false),
         isNull,
       );
     });
 
     testWithoutContext('refuses the other tvOS SDK, which dyld refuses too', () {
       expect(
-        tvosPlatformMismatch(const <MachOBuildVersion>[MachOBuildVersion(platform: 'TVOS')],
-            simulator: true),
+        tvosPlatformMismatch(const <MachOBuildVersion>[
+          MachOBuildVersion(platform: 'TVOS'),
+        ], simulator: true),
         'built for TVOS, but this simulator build needs TVOSSIMULATOR',
       );
       expect(
@@ -149,8 +151,9 @@ void main() {
 
     testWithoutContext('refuses an iPhone library, which is what the iOS family builds', () {
       expect(
-        tvosPlatformMismatch(const <MachOBuildVersion>[MachOBuildVersion(platform: 'IOS')],
-            simulator: false),
+        tvosPlatformMismatch(const <MachOBuildVersion>[
+          MachOBuildVersion(platform: 'IOS'),
+        ], simulator: false),
         contains('built for IOS'),
       );
     });
@@ -175,17 +178,14 @@ void main() {
 
       expect(manifest.assets.keys, <String>['ios_arm64']);
       expect(tvosNativeAssetsManifestOS, OS.iOS);
-      expect(
-        json.decode(manifest.toJsonString()),
-        <String, Object>{
-          'format-version': <int>[1, 0, 0],
-          'native-assets': <String, Object>{
-            'ios_arm64': <String, Object>{
-              'package:foo/src/foo.dart': <String>['absolute', '@rpath/foo.framework/foo'],
-            },
+      expect(json.decode(manifest.toJsonString()), <String, Object>{
+        'format-version': <int>[1, 0, 0],
+        'native-assets': <String, Object>{
+          'ios_arm64': <String, Object>{
+            'package:foo/src/foo.dart': <String>['absolute', '@rpath/foo.framework/foo'],
           },
         },
-      );
+      });
       expect(locations.values.single.bundlePath, Uri(path: 'foo.framework/foo'));
     });
 
@@ -201,7 +201,11 @@ void main() {
 
   group('framework names and Info.plist', () {
     testWithoutContext('a library named like the engine or the app is refused', () {
-      for (final file in <String>['/hooks/libFlutter.dylib', '/hooks/App.dylib', '/hooks/libflutter.dylib']) {
+      for (final file in <String>[
+        '/hooks/libFlutter.dylib',
+        '/hooks/App.dylib',
+        '/hooks/libflutter.dylib',
+      ]) {
         expect(
           () => checkReservedFrameworkNames(
             tvosCodeAssetTargetLocations(<FlutterCodeAsset>[_asset('src/foo.dart', file)]),
@@ -211,7 +215,9 @@ void main() {
         );
       }
       checkReservedFrameworkNames(
-        tvosCodeAssetTargetLocations(<FlutterCodeAsset>[_asset('src/foo.dart', '/hooks/libfoo.dylib')]),
+        tvosCodeAssetTargetLocations(<FlutterCodeAsset>[
+          _asset('src/foo.dart', '/hooks/libfoo.dylib'),
+        ]),
       );
     });
 
@@ -235,7 +241,12 @@ void main() {
         minimumOSVersion: '16.0',
         simulator: false,
       );
-      expect(device, contains('<key>CFBundleSupportedPlatforms</key>\n\t<array>\n\t\t<string>AppleTVOS</string>'));
+      expect(
+        device,
+        contains(
+          '<key>CFBundleSupportedPlatforms</key>\n\t<array>\n\t\t<string>AppleTVOS</string>',
+        ),
+      );
       expect(device, contains('<key>DTPlatformName</key>\n\t<string>appletvos</string>'));
       expect(device, contains('<key>UIDeviceFamily</key>\n\t<array>\n\t\t<integer>3</integer>'));
       expect(device, contains('<key>MinimumOSVersion</key>\n\t<string>16.0</string>'));
@@ -294,263 +305,295 @@ void main() {
       );
     }
 
-    testUsingContext('refuses a statically linked asset as a tool error', () async {
-      await expectLater(
-        install(
-          simulator: true,
-          assets: <FlutterCodeAsset>[
-            _asset('src/foo.dart', '/hooks/libfoo.a', linkMode: StaticLinking()),
-          ],
-        ),
-        throwsToolExit(message: 'statically linked code asset'),
-      );
-    }, overrides: <Type, Generator>{
-      FileSystem: () => fileSystem,
-      ProcessManager: () => processManager,
-    });
+    testUsingContext(
+      'refuses a statically linked asset as a tool error',
+      () async {
+        await expectLater(
+          install(
+            simulator: true,
+            assets: <FlutterCodeAsset>[
+              _asset('src/foo.dart', '/hooks/libfoo.a', linkMode: StaticLinking()),
+            ],
+          ),
+          throwsToolExit(message: 'statically linked code asset'),
+        );
+      },
+      overrides: <Type, Generator>{
+        FileSystem: () => fileSystem,
+        ProcessManager: () => processManager,
+      },
+    );
 
-    testUsingContext('warns when a library needs a newer tvOS than the app', () async {
-      processManager.addCommand(
-        FakeCommand(
-          command: const <String>['xcrun', 'vtool', '-show-build', '/hooks/libfoo.dylib'],
-          stdout: _vtool('/hooks/libfoo.dylib', 'TVOSSIMULATOR', minos: '17.0'),
-        ),
-      );
-      const dylib = '/build/native_assets/foo.framework/foo';
-      processManager.addCommands(const <FakeCommand>[
-        FakeCommand(
-          command: <String>['xcrun', 'lipo', '-create', '-output', dylib, '/hooks/libfoo.dylib'],
-        ),
-        FakeCommand(
-          command: <String>['xcrun', 'otool', '-D', dylib],
-          stdout: '$dylib:\n@rpath/libfoo.dylib',
-        ),
-        FakeCommand(
-          command: <String>[
-            'xcrun',
-            'install_name_tool',
-            '-id',
-            '@rpath/foo.framework/foo',
-            '-change',
-            '@rpath/libfoo.dylib',
-            '@rpath/foo.framework/foo',
-            dylib,
-          ],
-        ),
-        FakeCommand(
-          command: <String>[
-            'xcrun',
-            'codesign',
-            '--force',
-            '--sign',
-            '-',
-            '--timestamp=none',
-            '/build/native_assets/foo.framework',
-          ],
-        ),
-      ]);
-
-      await install(simulator: true, deploymentTarget: '15.0');
-
-      expect(testLogger.warningText, contains('requires tvOS 17.0'));
-      expect(testLogger.warningText, contains('deploys to tvOS 15.0'));
-    }, overrides: <Type, Generator>{
-      FileSystem: () => fileSystem,
-      ProcessManager: () => processManager,
-    });
-
-    testUsingContext('installs a framework the way iOS does, and the manifest', () async {
-      // A library from an earlier build that is no longer produced.
-      fileSystem.directory('/build/native_assets/old.framework').createSync(recursive: true);
-      processManager.addCommands(<FakeCommand>[
-        FakeCommand(
-          command: const <String>['xcrun', 'vtool', '-show-build', '/hooks/libfoo.dylib'],
-          stdout: _vtool('/hooks/libfoo.dylib', 'TVOSSIMULATOR'),
-        ),
-        const FakeCommand(
-          command: <String>[
-            'xcrun',
-            'lipo',
-            '-create',
-            '-output',
-            '/build/native_assets/foo.framework/foo',
-            '/hooks/libfoo.dylib',
-          ],
-        ),
-        const FakeCommand(
-          command: <String>['xcrun', 'otool', '-D', '/build/native_assets/foo.framework/foo'],
-          stdout: '/build/native_assets/foo.framework/foo (architecture arm64):\n'
+    testUsingContext(
+      'warns when a library needs a newer tvOS than the app',
+      () async {
+        processManager.addCommand(
+          FakeCommand(
+            command: const <String>['xcrun', 'vtool', '-show-build', '/hooks/libfoo.dylib'],
+            stdout: _vtool('/hooks/libfoo.dylib', 'TVOSSIMULATOR', minos: '17.0'),
+          ),
+        );
+        const dylib = '/build/native_assets/foo.framework/foo';
+        processManager.addCommands(const <FakeCommand>[
+          FakeCommand(
+            command: <String>['xcrun', 'lipo', '-create', '-output', dylib, '/hooks/libfoo.dylib'],
+          ),
+          FakeCommand(
+            command: <String>['xcrun', 'otool', '-D', dylib],
+            stdout: '$dylib:\n@rpath/libfoo.dylib',
+          ),
+          FakeCommand(
+            command: <String>[
+              'xcrun',
+              'install_name_tool',
+              '-id',
+              '@rpath/foo.framework/foo',
+              '-change',
               '@rpath/libfoo.dylib',
-        ),
-        const FakeCommand(
-          command: <String>[
-            'xcrun',
-            'install_name_tool',
-            '-id',
-            '@rpath/foo.framework/foo',
-            '-change',
-            '@rpath/libfoo.dylib',
-            '@rpath/foo.framework/foo',
+              '@rpath/foo.framework/foo',
+              dylib,
+            ],
+          ),
+          FakeCommand(
+            command: <String>[
+              'xcrun',
+              'codesign',
+              '--force',
+              '--sign',
+              '-',
+              '--timestamp=none',
+              '/build/native_assets/foo.framework',
+            ],
+          ),
+        ]);
+
+        await install(simulator: true, deploymentTarget: '15.0');
+
+        expect(testLogger.warningText, contains('requires tvOS 17.0'));
+        expect(testLogger.warningText, contains('deploys to tvOS 15.0'));
+      },
+      overrides: <Type, Generator>{
+        FileSystem: () => fileSystem,
+        ProcessManager: () => processManager,
+      },
+    );
+
+    testUsingContext(
+      'installs a framework the way iOS does, and the manifest',
+      () async {
+        // A library from an earlier build that is no longer produced.
+        fileSystem.directory('/build/native_assets/old.framework').createSync(recursive: true);
+        processManager.addCommands(<FakeCommand>[
+          FakeCommand(
+            command: const <String>['xcrun', 'vtool', '-show-build', '/hooks/libfoo.dylib'],
+            stdout: _vtool('/hooks/libfoo.dylib', 'TVOSSIMULATOR'),
+          ),
+          const FakeCommand(
+            command: <String>[
+              'xcrun',
+              'lipo',
+              '-create',
+              '-output',
+              '/build/native_assets/foo.framework/foo',
+              '/hooks/libfoo.dylib',
+            ],
+          ),
+          const FakeCommand(
+            command: <String>['xcrun', 'otool', '-D', '/build/native_assets/foo.framework/foo'],
+            stdout:
+                '/build/native_assets/foo.framework/foo (architecture arm64):\n'
+                '@rpath/libfoo.dylib',
+          ),
+          const FakeCommand(
+            command: <String>[
+              'xcrun',
+              'install_name_tool',
+              '-id',
+              '@rpath/foo.framework/foo',
+              '-change',
+              '@rpath/libfoo.dylib',
+              '@rpath/foo.framework/foo',
+              '/build/native_assets/foo.framework/foo',
+            ],
+          ),
+          const FakeCommand(
+            command: <String>[
+              'xcrun',
+              'codesign',
+              '--force',
+              '--sign',
+              '-',
+              '--timestamp=none',
+              '/build/native_assets/foo.framework',
+            ],
+          ),
+        ]);
+
+        final List<File> installed = await install(simulator: true);
+
+        expect(processManager.hasRemainingExpectations, isFalse);
+        expect(fileSystem.directory('/build/native_assets/old.framework').existsSync(), isFalse);
+        final String plist = fileSystem
+            .file('/build/native_assets/foo.framework/Info.plist')
+            .readAsStringSync();
+        expect(
+          plist,
+          contains('<key>MinimumOSVersion</key>\n\t<string>16.0</string>'),
+          reason: "App Store validation compares this to the library's own minos (ITMS-90208)",
+        );
+        final manifest =
+            json.decode(fileSystem.file('/build/native_assets.json').readAsStringSync())
+                as Map<String, Object?>;
+        expect((manifest['native-assets']! as Map<String, Object?>).keys, <String>['ios_arm64']);
+        expect(
+          installed.map((File f) => f.path),
+          containsAll(<String>[
+            '/build/native_assets.json',
             '/build/native_assets/foo.framework/foo',
-          ],
-        ),
-        const FakeCommand(
-          command: <String>[
-            'xcrun',
-            'codesign',
-            '--force',
-            '--sign',
-            '-',
-            '--timestamp=none',
-            '/build/native_assets/foo.framework',
-          ],
-        ),
-      ]);
+            '/build/native_assets/foo.framework/Info.plist',
+          ]),
+        );
+      },
+      overrides: <Type, Generator>{
+        FileSystem: () => fileSystem,
+        ProcessManager: () => processManager,
+      },
+    );
 
-      final List<File> installed = await install(simulator: true);
+    testUsingContext(
+      'strips and keeps a dSYM outside debug',
+      () async {
+        processManager.addCommands(<FakeCommand>[
+          FakeCommand(
+            command: const <String>['xcrun', 'vtool', '-show-build', '/hooks/libfoo.dylib'],
+            stdout: _vtool('/hooks/libfoo.dylib', 'TVOS'),
+          ),
+          const FakeCommand(
+            command: <String>[
+              'xcrun',
+              'lipo',
+              '-create',
+              '-output',
+              '/build/native_assets/foo.framework/foo',
+              '/hooks/libfoo.dylib',
+            ],
+          ),
+          FakeCommand(
+            command: const <String>[
+              'xcrun',
+              'dsymutil',
+              '/build/native_assets/foo.framework/foo',
+              '-o',
+              '/build/native_assets/foo.framework.dSYM',
+            ],
+            onRun: (_) => fileSystem
+                .file('/build/native_assets/foo.framework.dSYM/Contents/Info.plist')
+                .createSync(recursive: true),
+          ),
+          const FakeCommand(
+            command: <String>[
+              'xcrun',
+              'strip',
+              '-x',
+              '-S',
+              '/build/native_assets/foo.framework/foo',
+            ],
+          ),
+          const FakeCommand(
+            command: <String>['xcrun', 'otool', '-D', '/build/native_assets/foo.framework/foo'],
+            stdout: '/build/native_assets/foo.framework/foo:\n@rpath/libfoo.dylib',
+          ),
+          const FakeCommand(
+            command: <String>[
+              'xcrun',
+              'install_name_tool',
+              '-id',
+              '@rpath/foo.framework/foo',
+              '-change',
+              '@rpath/libfoo.dylib',
+              '@rpath/foo.framework/foo',
+              '/build/native_assets/foo.framework/foo',
+            ],
+          ),
+          const FakeCommand(
+            command: <String>[
+              'xcrun',
+              'codesign',
+              '--force',
+              '--sign',
+              '-',
+              '/build/native_assets/foo.framework',
+            ],
+          ),
+        ]);
 
-      expect(processManager.hasRemainingExpectations, isFalse);
-      expect(fileSystem.directory('/build/native_assets/old.framework').existsSync(), isFalse);
-      final String plist =
-          fileSystem.file('/build/native_assets/foo.framework/Info.plist').readAsStringSync();
-      expect(
-        plist,
-        contains('<key>MinimumOSVersion</key>\n\t<string>16.0</string>'),
-        reason: "App Store validation compares this to the library's own minos (ITMS-90208)",
-      );
-      final manifest =
-          json.decode(fileSystem.file('/build/native_assets.json').readAsStringSync())
-              as Map<String, Object?>;
-      expect((manifest['native-assets']! as Map<String, Object?>).keys, <String>['ios_arm64']);
-      expect(
-        installed.map((File f) => f.path),
-        containsAll(<String>[
-          '/build/native_assets.json',
-          '/build/native_assets/foo.framework/foo',
-          '/build/native_assets/foo.framework/Info.plist',
-        ]),
-      );
-    }, overrides: <Type, Generator>{
-      FileSystem: () => fileSystem,
-      ProcessManager: () => processManager,
-    });
+        final List<File> installed = await install(simulator: false, mode: BuildMode.release);
 
-    testUsingContext('strips and keeps a dSYM outside debug', () async {
-      processManager.addCommands(<FakeCommand>[
-        FakeCommand(
-          command: const <String>['xcrun', 'vtool', '-show-build', '/hooks/libfoo.dylib'],
-          stdout: _vtool('/hooks/libfoo.dylib', 'TVOS'),
-        ),
-        const FakeCommand(
-          command: <String>[
-            'xcrun',
-            'lipo',
-            '-create',
-            '-output',
-            '/build/native_assets/foo.framework/foo',
-            '/hooks/libfoo.dylib',
-          ],
-        ),
-        FakeCommand(
-          command: const <String>[
-            'xcrun',
-            'dsymutil',
-            '/build/native_assets/foo.framework/foo',
-            '-o',
-            '/build/native_assets/foo.framework.dSYM',
-          ],
-          onRun: (_) => fileSystem
-              .file('/build/native_assets/foo.framework.dSYM/Contents/Info.plist')
-              .createSync(recursive: true),
-        ),
-        const FakeCommand(
-          command: <String>['xcrun', 'strip', '-x', '-S', '/build/native_assets/foo.framework/foo'],
-        ),
-        const FakeCommand(
-          command: <String>['xcrun', 'otool', '-D', '/build/native_assets/foo.framework/foo'],
-          stdout: '/build/native_assets/foo.framework/foo:\n@rpath/libfoo.dylib',
-        ),
-        const FakeCommand(
-          command: <String>[
-            'xcrun',
-            'install_name_tool',
-            '-id',
-            '@rpath/foo.framework/foo',
-            '-change',
-            '@rpath/libfoo.dylib',
-            '@rpath/foo.framework/foo',
-            '/build/native_assets/foo.framework/foo',
-          ],
-        ),
-        const FakeCommand(
-          command: <String>[
-            'xcrun',
-            'codesign',
-            '--force',
-            '--sign',
-            '-',
-            '/build/native_assets/foo.framework',
-          ],
-        ),
-      ]);
+        expect(processManager.hasRemainingExpectations, isFalse);
+        expect(
+          installed.map((File f) => f.path),
+          contains('/build/native_assets/foo.framework.dSYM/Contents/Info.plist'),
+        );
+      },
+      overrides: <Type, Generator>{
+        FileSystem: () => fileSystem,
+        ProcessManager: () => processManager,
+      },
+    );
 
-      final List<File> installed = await install(simulator: false, mode: BuildMode.release);
+    testUsingContext(
+      'fails a simulator build on a device library, installing nothing',
+      () async {
+        // The hooks cache serves a device build and a simulator build the same
+        // library, so this is what switching from one to the other looks like
+        // with a package that picked the device SDK. Installing it would give an
+        // app that dies at its first @Native call; dyld says only "incompatible
+        // platform", long after the build that could have said why.
+        processManager.addCommand(
+          FakeCommand(
+            command: const <String>['xcrun', 'vtool', '-show-build', '/hooks/libfoo.dylib'],
+            stdout: _vtool('/hooks/libfoo.dylib', 'TVOS'),
+          ),
+        );
 
-      expect(processManager.hasRemainingExpectations, isFalse);
-      expect(
-        installed.map((File f) => f.path),
-        contains('/build/native_assets/foo.framework.dSYM/Contents/Info.plist'),
-      );
-    }, overrides: <Type, Generator>{
-      FileSystem: () => fileSystem,
-      ProcessManager: () => processManager,
-    });
+        await expectLater(
+          install(simulator: true),
+          throwsToolExit(message: 'built for TVOS, but this simulator build needs TVOSSIMULATOR'),
+        );
+        expect(processManager.hasRemainingExpectations, isFalse);
+        expect(fileSystem.file('/build/native_assets.json').existsSync(), isFalse);
+      },
+      overrides: <Type, Generator>{
+        FileSystem: () => fileSystem,
+        ProcessManager: () => processManager,
+      },
+    );
 
-    testUsingContext('fails a simulator build on a device library, installing nothing', () async {
-      // The hooks cache serves a device build and a simulator build the same
-      // library, so this is what switching from one to the other looks like
-      // with a package that picked the device SDK. Installing it would give an
-      // app that dies at its first @Native call; dyld says only "incompatible
-      // platform", long after the build that could have said why.
-      processManager.addCommand(
-        FakeCommand(
-          command: const <String>['xcrun', 'vtool', '-show-build', '/hooks/libfoo.dylib'],
-          stdout: _vtool('/hooks/libfoo.dylib', 'TVOS'),
-        ),
-      );
+    testUsingContext(
+      'writes an empty manifest when there is nothing to install',
+      () async {
+        await installTvosCodeAssets(
+          codeAssets: const <FlutterCodeAsset>[],
+          targetDirectory: fileSystem.directory('/build/native_assets'),
+          manifestFile: fileSystem.file('/build/native_assets.json'),
+          buildMode: BuildMode.debug,
+          simulator: true,
+          fileSystem: fileSystem,
+        );
 
-      await expectLater(
-        install(simulator: true),
-        throwsToolExit(message: 'built for TVOS, but this simulator build needs TVOSSIMULATOR'),
-      );
-      expect(processManager.hasRemainingExpectations, isFalse);
-      expect(fileSystem.file('/build/native_assets.json').existsSync(), isFalse);
-    }, overrides: <Type, Generator>{
-      FileSystem: () => fileSystem,
-      ProcessManager: () => processManager,
-    });
-
-    testUsingContext('writes an empty manifest when there is nothing to install', () async {
-      await installTvosCodeAssets(
-        codeAssets: const <FlutterCodeAsset>[],
-        targetDirectory: fileSystem.directory('/build/native_assets'),
-        manifestFile: fileSystem.file('/build/native_assets.json'),
-        buildMode: BuildMode.debug,
-        simulator: true,
-        fileSystem: fileSystem,
-      );
-
-      expect(
-        json.decode(fileSystem.file('/build/native_assets.json').readAsStringSync()),
-        <String, Object>{
-          'format-version': <int>[1, 0, 0],
-          'native-assets': <String, Object>{},
-        },
-      );
-    }, overrides: <Type, Generator>{
-      FileSystem: () => fileSystem,
-      ProcessManager: () => processManager,
-    });
+        expect(
+          json.decode(fileSystem.file('/build/native_assets.json').readAsStringSync()),
+          <String, Object>{
+            'format-version': <int>[1, 0, 0],
+            'native-assets': <String, Object>{},
+          },
+        );
+      },
+      overrides: <Type, Generator>{
+        FileSystem: () => fileSystem,
+        ProcessManager: () => processManager,
+      },
+    );
   });
 
   group('TvosInstallCodeAssets', () {
@@ -578,10 +621,9 @@ void main() {
     }
 
     testUsingContext('runs after the tvOS hook pass', () {
-      expect(
-        const TvosInstallCodeAssets().dependencies.map((Target t) => t.name),
-        <String>[const TvosBuildHooks().name],
-      );
+      expect(const TvosInstallCodeAssets().dependencies.map((Target t) => t.name), <String>[
+        const TvosBuildHooks().name,
+      ]);
       expect(
         const TvosCopyFlutterBundle().dependencies.map((Target t) => t.name),
         contains(const TvosInstallCodeAssets().name),
@@ -589,37 +631,45 @@ void main() {
       );
     });
 
-    testUsingContext('writes the manifest with no code assets and no SDK root', () async {
-      final Environment env = environment(const <String, String>{}, DartHooksResult.empty());
+    testUsingContext(
+      'writes the manifest with no code assets and no SDK root',
+      () async {
+        final Environment env = environment(const <String, String>{}, DartHooksResult.empty());
 
-      await const TvosInstallCodeAssets().build(env);
+        await const TvosInstallCodeAssets().build(env);
 
-      expect(env.buildDir.childFile('native_assets.json').existsSync(), isTrue);
-    }, overrides: <Type, Generator>{
-      FileSystem: () => fileSystem,
-      ProcessManager: () => FakeProcessManager.empty(),
-    });
+        expect(env.buildDir.childFile('native_assets.json').existsSync(), isTrue);
+      },
+      overrides: <Type, Generator>{
+        FileSystem: () => fileSystem,
+        ProcessManager: () => FakeProcessManager.empty(),
+      },
+    );
 
-    testUsingContext('needs the SDK root to check a library against', () async {
-      final Environment env = environment(
-        const <String, String>{},
-        DartHooksResult(
-          buildStart: DateTime(2026),
-          buildEnd: DateTime(2026),
-          codeAssets: <FlutterCodeAsset>[_asset('src/foo.dart', '/hooks/libfoo.dylib')],
-          dataAssets: const [],
-          dependencies: const <Uri>[],
-        ),
-      );
+    testUsingContext(
+      'needs the SDK root to check a library against',
+      () async {
+        final Environment env = environment(
+          const <String, String>{},
+          DartHooksResult(
+            buildStart: DateTime(2026),
+            buildEnd: DateTime(2026),
+            codeAssets: <FlutterCodeAsset>[_asset('src/foo.dart', '/hooks/libfoo.dylib')],
+            dataAssets: const [],
+            dependencies: const <Uri>[],
+          ),
+        );
 
-      await expectLater(
-        const TvosInstallCodeAssets().build(env),
-        throwsA(isA<MissingDefineException>()),
-      );
-    }, overrides: <Type, Generator>{
-      FileSystem: () => fileSystem,
-      ProcessManager: () => FakeProcessManager.empty(),
-    });
+        await expectLater(
+          const TvosInstallCodeAssets().build(env),
+          throwsA(isA<MissingDefineException>()),
+        );
+      },
+      overrides: <Type, Generator>{
+        FileSystem: () => fileSystem,
+        ProcessManager: () => FakeProcessManager.empty(),
+      },
+    );
   });
 
   group('staging for Xcode', () {
@@ -631,57 +681,70 @@ void main() {
       processManager = FakeProcessManager.empty();
     });
 
-    testUsingContext('mirrors the installed frameworks into tvos/Flutter', () async {
-      fileSystem.directory('/build/native_assets/foo.framework').createSync(recursive: true);
-      fileSystem.directory('/tvos/Flutter/native_assets/stale.framework').createSync(recursive: true);
-      processManager.addCommand(
-        FakeCommand(
-          command: const <String>[
-            'rsync',
-            '-a',
-            '/build/native_assets/',
-            '/tvos/Flutter/native_assets/',
-          ],
-          onRun: (_) => fileSystem
-              .directory('/tvos/Flutter/native_assets/foo.framework')
-              .createSync(recursive: true),
-        ),
-      );
+    testUsingContext(
+      'mirrors the installed frameworks into tvos/Flutter',
+      () async {
+        fileSystem.directory('/build/native_assets/foo.framework').createSync(recursive: true);
+        fileSystem
+            .directory('/tvos/Flutter/native_assets/stale.framework')
+            .createSync(recursive: true);
+        processManager.addCommand(
+          FakeCommand(
+            command: const <String>[
+              'rsync',
+              '-a',
+              '/build/native_assets/',
+              '/tvos/Flutter/native_assets/',
+            ],
+            onRun: (_) => fileSystem
+                .directory('/tvos/Flutter/native_assets/foo.framework')
+                .createSync(recursive: true),
+          ),
+        );
 
-      await stageCodeAssetFrameworks(
-        source: fileSystem.directory('/build/native_assets'),
-        target: fileSystem.directory('/tvos/Flutter/native_assets'),
-      );
+        await stageCodeAssetFrameworks(
+          source: fileSystem.directory('/build/native_assets'),
+          target: fileSystem.directory('/tvos/Flutter/native_assets'),
+        );
 
-      expect(processManager.hasRemainingExpectations, isFalse);
-      expect(
-        stagedCodeAssetFrameworks(fileSystem.directory('/tvos/Flutter/native_assets')),
-        <String>['foo.framework'],
-        reason: 'a framework from an earlier build must not be embedded',
-      );
-    }, overrides: <Type, Generator>{
-      FileSystem: () => fileSystem,
-      ProcessManager: () => processManager,
-    });
+        expect(processManager.hasRemainingExpectations, isFalse);
+        expect(
+          stagedCodeAssetFrameworks(fileSystem.directory('/tvos/Flutter/native_assets')),
+          <String>['foo.framework'],
+          reason: 'a framework from an earlier build must not be embedded',
+        );
+      },
+      overrides: <Type, Generator>{
+        FileSystem: () => fileSystem,
+        ProcessManager: () => processManager,
+      },
+    );
 
-    testUsingContext('removes the staged directory when nothing was installed', () async {
-      fileSystem.directory('/build/native_assets').createSync(recursive: true);
-      fileSystem.directory('/tvos/Flutter/native_assets/stale.framework').createSync(recursive: true);
+    testUsingContext(
+      'removes the staged directory when nothing was installed',
+      () async {
+        fileSystem.directory('/build/native_assets').createSync(recursive: true);
+        fileSystem
+            .directory('/tvos/Flutter/native_assets/stale.framework')
+            .createSync(recursive: true);
 
-      await stageCodeAssetFrameworks(
-        source: fileSystem.directory('/build/native_assets'),
-        target: fileSystem.directory('/tvos/Flutter/native_assets'),
-      );
+        await stageCodeAssetFrameworks(
+          source: fileSystem.directory('/build/native_assets'),
+          target: fileSystem.directory('/tvos/Flutter/native_assets'),
+        );
 
-      expect(fileSystem.directory('/tvos/Flutter/native_assets').existsSync(), isFalse);
-    }, overrides: <Type, Generator>{
-      FileSystem: () => fileSystem,
-      ProcessManager: () => processManager,
-    });
+        expect(fileSystem.directory('/tvos/Flutter/native_assets').existsSync(), isFalse);
+      },
+      overrides: <Type, Generator>{
+        FileSystem: () => fileSystem,
+        ProcessManager: () => processManager,
+      },
+    );
   });
 
   group('TvosEmbedPhaseMigration', () {
-    String project(String script, {bool withInput = false}) => '''
+    String project(String script, {bool withInput = false}) =>
+        '''
 		AAF50000000000000000F00D /* Embed Flutter.framework */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -696,10 +759,11 @@ ${withInput ? '\t\t\t\t"\$(PROJECT_DIR)/Flutter/native_assets",\n' : ''}			);
 		};
 ''';
 
-    for (final MapEntry<String, String> generated
-        in earlierEmbedFlutterFrameworkScripts.entries) {
+    for (final MapEntry<String, String> generated in earlierEmbedFlutterFrameworkScripts.entries) {
       testWithoutContext('updates the phase ${generated.key} generated', () {
-        final String? migrated = TvosEmbedPhaseMigration.migrateEmbedPhase(project(generated.value));
+        final String? migrated = TvosEmbedPhaseMigration.migrateEmbedPhase(
+          project(generated.value),
+        );
         expect(migrated, project(currentEmbedFlutterFrameworkScript, withInput: true));
         expect(pbxprojEmbedsCodeAssets(migrated!), isTrue);
         // And it is then left alone.
@@ -708,8 +772,7 @@ ${withInput ? '\t\t\t\t"\$(PROJECT_DIR)/Flutter/native_assets",\n' : ''}			);
     }
 
     testWithoutContext('leaves an edited phase alone', () {
-      final edited =
-          '${earlierEmbedFlutterFrameworkScripts['1.9.0-1.12.2']!}echo mine\\n';
+      final edited = '${earlierEmbedFlutterFrameworkScripts['1.9.0-1.12.2']!}echo mine\\n';
       expect(TvosEmbedPhaseMigration.migrateEmbedPhase(project(edited)), isNull);
     });
 
@@ -719,7 +782,8 @@ ${withInput ? '\t\t\t\t"\$(PROJECT_DIR)/Flutter/native_assets",\n' : ''}			);
 
     // Two native targets, each with its own "Embed Flutter.framework" phase,
     // and the other target's listed first in the file. The build runs Runner.
-    String twoTargets({required String runnerScript, required String otherScript}) => '''
+    String twoTargets({required String runnerScript, required String otherScript}) =>
+        '''
 		AAF50000000000000000BEEF /* Embed Flutter.framework */ = {
 			isa = PBXShellScriptBuildPhase;
 			inputPaths = (
@@ -758,8 +822,9 @@ ${withInput ? '\t\t\t\t"\$(PROJECT_DIR)/Flutter/native_assets",\n' : ''}			);
         twoTargets(runnerScript: old, otherScript: old),
       );
       expect(
-        RegExp(RegExp.escape('shellScript = "$currentEmbedFlutterFrameworkScript";'))
-            .allMatches(migrated!),
+        RegExp(
+          RegExp.escape('shellScript = "$currentEmbedFlutterFrameworkScript";'),
+        ).allMatches(migrated!),
         hasLength(2),
       );
       expect(RegExp(RegExp.escape('Flutter/native_assets",')).allMatches(migrated), hasLength(2));
@@ -790,12 +855,15 @@ ${withInput ? '\t\t\t\t"\$(PROJECT_DIR)/Flutter/native_assets",\n' : ''}			);
     });
 
     testWithoutContext('a phase updated by hand with the printed lines counts', () {
-      final String byHand = earlierEmbedFlutterFrameworkScripts['1.9.0-1.12.2']! +
+      final String byHand =
+          earlierEmbedFlutterFrameworkScripts['1.9.0-1.12.2']! +
           pbxprojEscapeScript(kCodeAssetEmbedScript);
       expect(byHand, currentEmbedFlutterFrameworkScript);
       expect(pbxprojEmbedsCodeAssets(project('${byHand}echo mine\\n')), isTrue);
-      expect(pbxprojEmbedsCodeAssets(project(earlierEmbedFlutterFrameworkScripts['1.9.0-1.12.2']!)),
-          isFalse);
+      expect(
+        pbxprojEmbedsCodeAssets(project(earlierEmbedFlutterFrameworkScripts['1.9.0-1.12.2']!)),
+        isFalse,
+      );
       expect(pbxprojEmbedsCodeAssets('{}'), isFalse, reason: 'no phase embeds nothing');
     });
 
@@ -809,7 +877,9 @@ ${withInput ? '\t\t\t\t"\$(PROJECT_DIR)/Flutter/native_assets",\n' : ''}			);
     });
 
     test('reports a project it cannot write and carries on', () async {
-      final Directory dir = const local.LocalFileSystem().systemTempDirectory.createTempSync('tvos_ro.');
+      final Directory dir = const local.LocalFileSystem().systemTempDirectory.createTempSync(
+        'tvos_ro.',
+      );
       addTearDown(() {
         Process.runSync('chmod', <String>['-R', 'u+w', dir.path]);
         dir.deleteSync(recursive: true);
@@ -821,7 +891,10 @@ ${withInput ? '\t\t\t\t"\$(PROJECT_DIR)/Flutter/native_assets",\n' : ''}			);
 
       await TvosEmbedPhaseMigration(pbxproj, logger).migrate();
 
-      expect(logger.errorText, contains('Could not update the "Embed Flutter.framework" build phase'));
+      expect(
+        logger.errorText,
+        contains('Could not update the "Embed Flutter.framework" build phase'),
+      );
       expect(pbxproj.readAsStringSync(), isNot(contains('Flutter/native_assets')));
     });
 
@@ -852,13 +925,22 @@ ${withInput ? '\t\t\t\t"\$(PROJECT_DIR)/Flutter/native_assets",\n' : ''}			);
         final File plist = frameworks.childDirectory(name).childFile('Info.plist')
           ..createSync(recursive: true)
           ..writeAsStringSync(
-            codeAssetInfoPlist(name: name, bundleIdentifier: id, minimumOSVersion: '15.0', simulator: true),
+            codeAssetInfoPlist(
+              name: name,
+              bundleIdentifier: id,
+              minimumOSVersion: '15.0',
+              simulator: true,
+            ),
           );
         if (binary) {
-          expect(Process.runSync('plutil', <String>['-convert', 'binary1', plist.path]).exitCode, 0);
+          expect(
+            Process.runSync('plutil', <String>['-convert', 'binary1', plist.path]).exitCode,
+            0,
+          );
           expect(() => plist.readAsStringSync(), throwsA(isA<FileSystemException>()));
         }
       }
+
       framework('Flutter.framework', 'io.flutter.flutter');
       framework('App.framework', 'io.flutter.flutter.app');
       framework('SomePod.framework', 'org.cocoapods.SomePod', binary: true);
@@ -874,24 +956,25 @@ ${withInput ? '\t\t\t\t"\$(PROJECT_DIR)/Flutter/native_assets",\n' : ''}			);
       );
 
       expect(
-        NativeTvosBundle.removeStaleCodeAssetFrameworks(frameworks, <String>{'kept.framework'}, parser),
+        NativeTvosBundle.removeStaleCodeAssetFrameworks(frameworks, <String>{
+          'kept.framework',
+        }, parser),
         <String>['gone.framework'],
       );
-      expect(
-        frameworks.listSync().map((FileSystemEntity e) => e.basename).toSet(),
-        <String>{
-          'Flutter.framework',
-          'App.framework',
-          'SomePod.framework',
-          'kept.framework',
-          'Garbage.framework',
-        },
-      );
+      expect(frameworks.listSync().map((FileSystemEntity e) => e.basename).toSet(), <String>{
+        'Flutter.framework',
+        'App.framework',
+        'SomePod.framework',
+        'kept.framework',
+        'Garbage.framework',
+      });
 
       // Nothing staged: what every build passes before Xcode runs. Every code
       // asset goes, a pod's framework stays.
-      expect(NativeTvosBundle.removeStaleCodeAssetFrameworks(frameworks, <String>{}, parser),
-          <String>['kept.framework']);
+      expect(
+        NativeTvosBundle.removeStaleCodeAssetFrameworks(frameworks, <String>{}, parser),
+        <String>['kept.framework'],
+      );
       expect(frameworks.childDirectory('SomePod.framework').existsSync(), isTrue);
     });
   });

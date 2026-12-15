@@ -43,5 +43,4 @@ void main() {
     const unsigned = TvosBuildInfo(BuildInfo.release, targetArch: 'arm64', codesign: false);
     expect(unsigned.codesign, isFalse);
   });
-
 }

@@ -44,9 +44,7 @@ String renderLicenseHeader({
 
 /// Renders the output package's `pubspec.yaml`.
 String renderPubspec({required PluginSource source, required String licenseHolder}) {
-  final String description = _quoteForYaml(
-    'tvOS implementation of ${source.basePackageName}.',
-  );
+  final String description = _quoteForYaml('tvOS implementation of ${source.basePackageName}.');
   final homepage = 'https://github.com/fluttertv/${source.outputPackageName}';
   final String? platformInterface = source.platformInterfacePackage;
   final String? dartPluginClass = source.dartPluginClass;
@@ -72,8 +70,7 @@ String renderPubspec({required PluginSource source, required String licenseHolde
     // must be quoted — `key: >=1.0.0` is otherwise a YAML block scalar.
     final String raw = source.platformInterfaceConstraint ?? 'any';
     final bool needsQuote = RegExp(r'[>< ]').hasMatch(raw);
-    final constraint =
-        needsQuote ? '"${raw.replaceAll('"', r'\"')}"' : raw;
+    final constraint = needsQuote ? '"${raw.replaceAll('"', r'\"')}"' : raw;
     buf.writeln('  $platformInterface: $constraint');
   }
   buf
@@ -111,10 +108,8 @@ String renderPodspec({required PluginSource source, required String licenseHolde
   // that use the `include/` convention (e.g. sqflite_darwin). The plain
   // legacy `Classes/` layout keeps the flat globs.
   final bool modular = source.isMultiTargetSpm || source.spmModularHeaders;
-  final sourceFilesGlob =
-      modular ? "'Classes/**/*.{h,m,mm,swift}'" : "'Classes/**/*'";
-  final publicHeadersGlob =
-      modular ? "'Classes/**/include/**/*.h'" : "'Classes/**/*.h'";
+  final sourceFilesGlob = modular ? "'Classes/**/*.{h,m,mm,swift}'" : "'Classes/**/*'";
+  final publicHeadersGlob = modular ? "'Classes/**/include/**/*.h'" : "'Classes/**/*.h'";
   return '''
 #
 # To learn more about a Podspec see http://guides.cocoapods.org/syntax/podspec.html.

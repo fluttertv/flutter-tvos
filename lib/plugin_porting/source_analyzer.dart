@@ -178,9 +178,7 @@ class SourceAnalyzer {
     final flutter = pubspec['flutter'] as YamlMap?;
     final plugin = flutter?['plugin'] as YamlMap?;
     if (plugin == null) {
-      throw PluginSourceError(
-        '$packageName is not a Flutter plugin (no `flutter.plugin` key).',
-      );
+      throw PluginSourceError('$packageName is not a Flutter plugin (no `flutter.plugin` key).');
     }
     final platforms = plugin['platforms'] as YamlMap?;
     if (platforms == null) {
@@ -240,12 +238,10 @@ class SourceAnalyzer {
       // wrongly told users `path_provider_foundation` "just works":
       final deps = pubspec['dependencies'] as YamlMap?;
       bool hasDep(String n) => deps != null && deps.containsKey(n);
-      final bool usesFfi = hasDep('ffi') ||
+      final bool usesFfi =
+          hasDep('ffi') ||
           hasDep('objective_c') ||
-          sourceDirectory
-              .childDirectory('hook')
-              .childFile('build.dart')
-              .existsSync();
+          sourceDirectory.childDirectory('hook').childFile('build.dart').existsSync();
       if (usesFfi) {
         // dart:ffi / native-assets plugin (e.g. modern
         // path_provider_foundation via package:objective_c). The
@@ -287,8 +283,7 @@ class SourceAnalyzer {
           sourceLanguage: SourceLanguage.swift,
           platformInterfacePackage: iface,
           platformInterfaceConstraint: ifaceConstraint,
-          descriptionFromPubspec:
-              (pubspec['description'] as String?)?.trim() ?? packageName,
+          descriptionFromPubspec: (pubspec['description'] as String?)?.trim() ?? packageName,
           licenseFile: sourceDirectory.childFile('LICENSE').existsSync()
               ? sourceDirectory.childFile('LICENSE')
               : null,
@@ -311,8 +306,8 @@ class SourceAnalyzer {
     if (sourcesDir != null && pluginClass == null) {
       // sharedDarwinSource / federated-only plugins sometimes omit
       // pluginClass. Recover the native registrant class from the sources.
-      pluginClass = _derivePluginClass(sourcesDir) ??
-          _defaultPluginClass(_stripPlatformSuffix(packageName));
+      pluginClass =
+          _derivePluginClass(sourcesDir) ?? _defaultPluginClass(_stripPlatformSuffix(packageName));
       _warn(
         '$packageName declares no `pluginClass`; using `$pluginClass` '
         'inferred from ${sourcesDir.path}.',
@@ -322,8 +317,8 @@ class SourceAnalyzer {
     // When pluginClass is declared but no sources were found (e.g. Pigeon
     // generates them at build time), fall back to the legacy
     // `<platform>/Classes` path so the scaffolder emits the Phase-1 stub.
-    final Directory classesDir = sourcesDir ??
-        sourceDirectory.childDirectory(chosenPlatform).childDirectory('Classes');
+    final Directory classesDir =
+        sourcesDir ?? sourceDirectory.childDirectory(chosenPlatform).childDirectory('Classes');
     final SourceLanguage lang = _detectLanguage(classesDir);
     if (lang == SourceLanguage.unknown) {
       _warn(
@@ -369,8 +364,7 @@ class SourceAnalyzer {
     // collapsed-module podspec (public headers scoped to `include/`)
     // even for a single target, or the `include/…` paths break once
     // CocoaPods flattens the framework headers (e.g. sqflite_darwin).
-    final bool spmModular = spmRoot != null ||
-        (sourcesDir != null && _hasIncludeDir(sourcesDir));
+    final bool spmModular = spmRoot != null || (sourcesDir != null && _hasIncludeDir(sourcesDir));
 
     final File license = sourceDirectory.childFile('LICENSE');
 
@@ -450,15 +444,12 @@ class SourceAnalyzer {
     String pkg, {
     required bool sharedDarwin,
   }) {
-    final roots =
-        sharedDarwin ? <String>['darwin', platform] : <String>[platform, 'darwin'];
+    final roots = sharedDarwin ? <String>['darwin', platform] : <String>[platform, 'darwin'];
     final candidates = <Directory>[];
     for (final r in roots) {
       final Directory root = source.childDirectory(r);
       candidates.add(root.childDirectory('Classes'));
-      candidates.add(
-        root.childDirectory(pkg).childDirectory('Sources').childDirectory(pkg),
-      );
+      candidates.add(root.childDirectory(pkg).childDirectory('Sources').childDirectory(pkg));
       candidates.add(root.childDirectory('Sources').childDirectory(pkg));
       for (final srcRoot in <Directory>[
         root.childDirectory(pkg).childDirectory('Sources'),
@@ -507,10 +498,8 @@ class SourceAnalyzer {
   /// Matches Swift `class X: … FlutterPlugin` and ObjC
   /// `@interface X : … <FlutterPlugin>`.
   String? _derivePluginClass(Directory dir) {
-    final swift =
-        RegExp(r'class\s+([A-Za-z_]\w*)\s*:\s*[^{]*\bFlutterPlugin\b');
-    final objc =
-        RegExp(r'@interface\s+([A-Za-z_]\w*)\s*:[^<]*<[^>]*\bFlutterPlugin\b');
+    final swift = RegExp(r'class\s+([A-Za-z_]\w*)\s*:\s*[^{]*\bFlutterPlugin\b');
+    final objc = RegExp(r'@interface\s+([A-Za-z_]\w*)\s*:[^<]*<[^>]*\bFlutterPlugin\b');
     for (final FileSystemEntity e in dir.listSync(recursive: true)) {
       if (e is! File) {
         continue;
@@ -520,8 +509,7 @@ class SourceAnalyzer {
         continue;
       }
       final String src = e.readAsStringSync();
-      final RegExpMatch? m =
-          swift.firstMatch(src) ?? objc.firstMatch(src);
+      final RegExpMatch? m = swift.firstMatch(src) ?? objc.firstMatch(src);
       if (m != null) {
         return m.group(1);
       }

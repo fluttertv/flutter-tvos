@@ -35,7 +35,8 @@ void main() {
       const FakeCommand(
         command: <String>['git', 'tag', '-l', '--sort=-v:refname'],
         workingDirectory: '/repo',
-        stdout: 'v3.44.7-tvos.1.4.2\n'
+        stdout:
+            'v3.44.7-tvos.1.4.2\n'
             'v3.44.5-tvos.1.4.0\n'
             'v3.44.5-tvos.1.3.3\n'
             'v3.32.8-tvos.1.0.0\n',
@@ -160,14 +161,11 @@ void main() {
 
     await createTestCommandRunner(command).run(<String>['versions']);
 
-    final String row = logger.statusText
-        .split('\n')
-        .firstWhere((String l) => l.contains('3.44.5'));
+    final String row = logger.statusText.split('\n').firstWhere((String l) => l.contains('3.44.5'));
     expect(row, contains('current'));
     // And it says which tool release they are actually on, since the row's own
     // tag is a different one.
     expect(row, contains('v3.44.5-tvos.1.3.3'));
     expect('(current'.allMatches(logger.statusText).length, 1);
   }, overrides: <Type, Generator>{Logger: () => logger});
-
 }

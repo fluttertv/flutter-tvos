@@ -14,27 +14,26 @@ export 'porting_result.dart';
 /// shallow — no real Swift parser, just regexes and brace tracking — so
 /// it can be confidently audited by anyone reviewing a port.
 class SwiftPorter {
-  SwiftPorter({
-    List<ApiPattern> database = compatibilityDatabase,
-  }) : _patterns = <_CompiledPattern>[
-         for (final ApiPattern p in database)
-           _CompiledPattern(p, RegExp(p.pattern)),
-       ];
+  SwiftPorter({List<ApiPattern> database = compatibilityDatabase})
+    : _patterns = <_CompiledPattern>[
+        for (final ApiPattern p in database) _CompiledPattern(p, RegExp(p.pattern)),
+      ];
 
   final List<_CompiledPattern> _patterns;
 
   /// `@available(...)` attribute or `#available(...)` runtime check.
   /// Group 1 = the keyword (`@available`/`#available`), group 2 = the
   /// platform list between the parentheses.
-  static final RegExp _availabilityClause =
-      RegExp(r'(@available|#available)\s*\(([^)]*)\)', dotAll: true);
+  static final RegExp _availabilityClause = RegExp(
+    r'(@available|#available)\s*\(([^)]*)\)',
+    dotAll: true,
+  );
 
   /// An `iOS <version>` entry inside an availability clause. Group 1 is
   /// the version (`15`, `15.0`, `17.4`, …). The leading boundary avoids
   /// matching the `iOS` inside identifiers (there are none in practice,
   /// but be safe).
-  static final RegExp _iosVersionInClause =
-      RegExp(r'(?<![A-Za-z])iOS (\d+(?:\.\d+)*)');
+  static final RegExp _iosVersionInClause = RegExp(r'(?<![A-Za-z])iOS (\d+(?:\.\d+)*)');
 
   /// Transforms [source] (the raw file content) and returns the result.
   ///
@@ -72,8 +71,7 @@ class SwiftPorter {
           t.contains('os(tvOS)')) {
         continue;
       }
-      outputLines[i] = originalLines[i]
-          .replaceAll('os(iOS)', '(os(iOS) || os(tvOS))');
+      outputLines[i] = originalLines[i].replaceAll('os(iOS)', '(os(iOS) || os(tvOS))');
     }
 
     // Pass 1c — Flutter's bundled-asset resolution fallback. The
@@ -112,30 +110,25 @@ class SwiftPorter {
     // caught and reported by the compatibility-database passes.
     for (var i = 0; i < originalLines.length; i++) {
       final String line = outputLines[i];
-      if (!line.contains('available(') ||
-          !line.contains('iOS ') ||
-          line.contains('tvOS ')) {
+      if (!line.contains('available(') || !line.contains('iOS ') || line.contains('tvOS ')) {
         continue;
       }
-      outputLines[i] = line.replaceAllMapped(
-        _availabilityClause,
-        (Match m) {
-          final String inner = m.group(2)!;
-          if (inner.contains('tvOS ')) {
-            return m.group(0)!;
-          }
-          final Match? ios = _iosVersionInClause.firstMatch(inner);
-          if (ios == null) {
-            return m.group(0)!;
-          }
-          // Insert `, tvOS <sameVersion>` right after the iOS entry.
-          final String widened = inner.replaceFirst(
-            ios.group(0)!,
-            '${ios.group(0)!}, tvOS ${ios.group(1)!}',
-          );
-          return '${m.group(1)!}($widened)';
-        },
-      );
+      outputLines[i] = line.replaceAllMapped(_availabilityClause, (Match m) {
+        final String inner = m.group(2)!;
+        if (inner.contains('tvOS ')) {
+          return m.group(0)!;
+        }
+        final Match? ios = _iosVersionInClause.firstMatch(inner);
+        if (ios == null) {
+          return m.group(0)!;
+        }
+        // Insert `, tvOS <sameVersion>` right after the iOS entry.
+        final String widened = inner.replaceFirst(
+          ios.group(0)!,
+          '${ios.group(0)!}, tvOS ${ios.group(1)!}',
+        );
+        return '${m.group(1)!}($widened)';
+      });
     }
 
     // Pass 2 — strip iOS-only `import` lines. This is deliberately
@@ -154,15 +147,17 @@ class SwiftPorter {
           outputLines[i] =
               '// ${originalLines[i]}  // removed by `flutter-tvos plugin port` (tvOS-incompatible)';
           strippedImports.add(trimmed);
-          findings.add(PortingFinding(
-            fileRelativePath: fileRelativePath,
-            line: i + 1,
-            column: 1,
-            matchedText: trimmed,
-            pattern: cp.entry,
-            enclosingMethod: null,
-            action: FindingAction.importStripped,
-          ));
+          findings.add(
+            PortingFinding(
+              fileRelativePath: fileRelativePath,
+              line: i + 1,
+              column: 1,
+              matchedText: trimmed,
+              pattern: cp.entry,
+              enclosingMethod: null,
+              action: FindingAction.importStripped,
+            ),
+          );
           break;
         }
       }
@@ -193,15 +188,17 @@ class SwiftPorter {
             if (method != null) {
               // Inside a recognised case: stub the entire body.
               stubbedMethods.add(method);
-              findings.add(PortingFinding(
-                fileRelativePath: fileRelativePath,
-                line: i + 1,
-                column: line.indexOf(m.group(0)!) + 1,
-                matchedText: m.group(0)!,
-                pattern: cp.entry,
-                enclosingMethod: method,
-                action: FindingAction.stubbedMethod,
-              ));
+              findings.add(
+                PortingFinding(
+                  fileRelativePath: fileRelativePath,
+                  line: i + 1,
+                  column: line.indexOf(m.group(0)!) + 1,
+                  matchedText: m.group(0)!,
+                  pattern: cp.entry,
+                  enclosingMethod: method,
+                  action: FindingAction.stubbedMethod,
+                ),
+              );
             } else {
               // Type / top-level use the porter can't stub behind a
               // method channel. Record the line; its enclosing
@@ -209,39 +206,38 @@ class SwiftPorter {
               // the rest of the package still compiles. Feature is
               // disabled on tvOS and listed in the port summary.
               disableAnchors.putIfAbsent(i, () => cp.entry.name);
-              findings.add(PortingFinding(
+              findings.add(
+                PortingFinding(
+                  fileRelativePath: fileRelativePath,
+                  line: i + 1,
+                  column: line.indexOf(m.group(0)!) + 1,
+                  matchedText: m.group(0)!,
+                  pattern: cp.entry,
+                  enclosingMethod: null,
+                  action: FindingAction.disabledOnTvos,
+                ),
+              );
+            }
+          case Severity.partial:
+          case Severity.info:
+            findings.add(
+              PortingFinding(
                 fileRelativePath: fileRelativePath,
                 line: i + 1,
                 column: line.indexOf(m.group(0)!) + 1,
                 matchedText: m.group(0)!,
                 pattern: cp.entry,
-                enclosingMethod: null,
-                action: FindingAction.disabledOnTvos,
-              ));
-            }
-          case Severity.partial:
-          case Severity.info:
-            findings.add(PortingFinding(
-              fileRelativePath: fileRelativePath,
-              line: i + 1,
-              column: line.indexOf(m.group(0)!) + 1,
-              matchedText: m.group(0)!,
-              pattern: cp.entry,
-              enclosingMethod: caseAt[i],
-              action: FindingAction.flagged,
-            ));
+                enclosingMethod: caseAt[i],
+                action: FindingAction.flagged,
+              ),
+            );
         }
       }
     }
 
     // Pass 4 — apply the stub replacement for marked cases.
     if (stubbedMethods.isNotEmpty) {
-      _stubCaseBodies(
-        outputLines,
-        stubbedMethods,
-        methodToFirstLine,
-        methodToLastLine,
-      );
+      _stubCaseBodies(outputLines, stubbedMethods, methodToFirstLine, methodToLastLine);
     }
 
     // Pass 5 — wrap the enclosing declaration of every type-level
@@ -282,10 +278,8 @@ class SwiftPorter {
     var activeIndent = -1;
     for (var i = 0; i < lines.length; i++) {
       final String line = lines[i];
-      final RegExpMatch? caseMatch =
-          RegExp(r'^(\s*)case\s+"([^"]+)"\s*:').firstMatch(line);
-      final RegExpMatch? defaultMatch =
-          RegExp(r'^(\s*)default\s*:').firstMatch(line);
+      final RegExpMatch? caseMatch = RegExp(r'^(\s*)case\s+"([^"]+)"\s*:').firstMatch(line);
+      final RegExpMatch? defaultMatch = RegExp(r'^(\s*)default\s*:').firstMatch(line);
       if (caseMatch != null) {
         activeCase = caseMatch.group(2);
         activeIndent = caseMatch.group(1)!.length;
@@ -323,8 +317,7 @@ class SwiftPorter {
     int? bodyStart;
     for (var i = 0; i < lines.length; i++) {
       final String line = lines[i];
-      final RegExpMatch? caseMatch =
-          RegExp(r'^(\s*)case\s+"([^"]+)"\s*:').firstMatch(line);
+      final RegExpMatch? caseMatch = RegExp(r'^(\s*)case\s+"([^"]+)"\s*:').firstMatch(line);
       final RegExpMatch? otherCase = RegExp(r'^(\s*)(case\s|default\s*:)').firstMatch(line);
       if (caseMatch != null) {
         // Close out the prior case if any.
@@ -379,10 +372,7 @@ class SwiftPorter {
       var indent = '    ';
       for (int i = first; i <= last; i++) {
         if (lines[i].trim().isNotEmpty) {
-          indent = lines[i].substring(
-            0,
-            lines[i].length - lines[i].trimLeft().length,
-          );
+          indent = lines[i].substring(0, lines[i].length - lines[i].trimLeft().length);
           break;
         }
       }
@@ -405,9 +395,11 @@ class SwiftPorter {
   static int _leadingSpaces(String s) => s.length - s.trimLeft().length;
 
   static final RegExp _swiftTypeDecl = RegExp(
-      r'^(?:@[\w.]+(?:\([^)]*\))?\s*)*(?:(?:public|private|internal|fileprivate|open|final)\s+)*(?:class|struct|extension|enum|protocol|actor)\b');
+    r'^(?:@[\w.]+(?:\([^)]*\))?\s*)*(?:(?:public|private|internal|fileprivate|open|final)\s+)*(?:class|struct|extension|enum|protocol|actor)\b',
+  );
   static final RegExp _swiftMemberDecl = RegExp(
-      r'^(?:@[\w.]+(?:\([^)]*\))?\s*)*(?:(?:public|private|internal|fileprivate|open|final|static|class|override|lazy|weak|unowned|convenience|required|mutating|nonisolated|dynamic)\s+)*(?:func|init|deinit|subscript|var|let)\b');
+    r'^(?:@[\w.]+(?:\([^)]*\))?\s*)*(?:(?:public|private|internal|fileprivate|open|final|static|class|override|lazy|weak|unowned|convenience|required|mutating|nonisolated|dynamic)\s+)*(?:func|init|deinit|subscript|var|let)\b',
+  );
 
   /// Wraps the enclosing declaration of every type-level unsupported use
   /// in `#if !os(tvOS)` / `#endif`, so the rest of the package compiles
@@ -415,11 +407,7 @@ class SwiftPorter {
   /// brace-shallow: well-isolated members/properties/types are excluded
   /// cleanly; a symbol referenced from elsewhere may still need manual
   /// work — every region is recorded in the port summary.
-  List<String> _disableTvosRegions(
-    List<String> out,
-    List<String> orig,
-    Map<int, String> anchors,
-  ) {
+  List<String> _disableTvosRegions(List<String> out, List<String> orig, Map<int, String> anchors) {
     // anchor → [start, end] enclosing-declaration range.
     final ranges = <List<int>>[];
     final namesByStart = <int, Set<String>>{};
@@ -437,8 +425,9 @@ class SwiftPorter {
         if (r[1] > merged.last[1]) {
           merged.last[1] = r[1];
         }
-        (namesByStart[merged.last[0]] ??= <String>{})
-            .addAll(namesByStart[r[0]] ?? const <String>{});
+        (namesByStart[merged.last[0]] ??= <String>{}).addAll(
+          namesByStart[r[0]] ?? const <String>{},
+        );
       } else {
         merged.add(<int>[r[0], r[1]]);
       }
@@ -448,14 +437,14 @@ class SwiftPorter {
     for (var i = 0; i < out.length; i++) {
       if (ri < merged.length && i == merged[ri][0]) {
         final int end = merged[ri][1];
-        final String names =
-            (namesByStart[merged[ri][0]]?.toList()?..sort())?.join(', ') ?? '';
+        final String names = (namesByStart[merged[ri][0]]?.toList()?..sort())?.join(', ') ?? '';
         result.add('#if !os(tvOS)');
         for (var j = i; j <= end && j < out.length; j++) {
           result.add(out[j]);
         }
         result.add(
-            '#endif  // flutter-tvos plugin port: disabled on tvOS ($names) — see PORTING_REPORT.md');
+          '#endif  // flutter-tvos plugin port: disabled on tvOS ($names) — see PORTING_REPORT.md',
+        );
         i = end;
         ri++;
         continue;
@@ -520,7 +509,8 @@ class SwiftPorter {
       }
       if (!sawBrace) {
         final String t = l.trimRight();
-        final bool continues = t.endsWith(',') ||
+        final bool continues =
+            t.endsWith(',') ||
             t.endsWith('=') ||
             t.endsWith('&&') ||
             t.endsWith('||') ||
@@ -545,10 +535,7 @@ class SwiftPorter {
   /// fallback (identified by [_assetFallbackSignature]). Every other
   /// `os(macOS)` guard — notably `import FlutterMacOS` — is left
   /// untouched so it stays compiled out on tvOS.
-  void _widenMacOSAssetFallback(
-    List<String> originalLines,
-    List<String> outputLines,
-  ) {
+  void _widenMacOSAssetFallback(List<String> originalLines, List<String> outputLines) {
     for (var i = 0; i < originalLines.length; i++) {
       final String t = originalLines[i].trimLeft();
       final bool isGuard =
@@ -564,9 +551,7 @@ class SwiftPorter {
       var hasSignature = false;
       for (int j = i + 1; j < originalLines.length; j++) {
         final String tj = originalLines[j].trimLeft();
-        if (tj.startsWith('#if') ||
-            tj.startsWith('#ifdef') ||
-            tj.startsWith('#ifndef')) {
+        if (tj.startsWith('#if') || tj.startsWith('#ifdef') || tj.startsWith('#ifndef')) {
           depth++;
           continue;
         }
@@ -577,8 +562,7 @@ class SwiftPorter {
           depth--;
           continue;
         }
-        if (depth == 0 &&
-            (tj.startsWith('#elseif') || tj.startsWith('#else'))) {
+        if (depth == 0 && (tj.startsWith('#elseif') || tj.startsWith('#else'))) {
           break;
         }
         if (originalLines[j].contains(_assetFallbackSignature)) {
@@ -587,8 +571,7 @@ class SwiftPorter {
         }
       }
       if (hasSignature) {
-        outputLines[i] = outputLines[i]
-            .replaceAll('os(macOS)', '(os(macOS) || os(tvOS))');
+        outputLines[i] = outputLines[i].replaceAll('os(macOS)', '(os(macOS) || os(tvOS))');
       }
     }
   }

@@ -160,10 +160,7 @@ void main() {
     test('throws MissingDefineException when build mode is absent', () async {
       environment = buildEnv(BuildMode.profile);
       environment.defines.remove(kBuildMode);
-      await expectLater(
-        () => const TvosKernelSnapshot().build(environment),
-        throwsException,
-      );
+      await expectLater(() => const TvosKernelSnapshot().build(environment), throwsException);
     });
   });
 
@@ -311,10 +308,7 @@ void main() {
 
       // JIT gets no --recorded-uses flag; the file is written directly so the
       // declared output exists.
-      expect(
-        environment.buildDir.childFile('recorded_uses.json').readAsStringSync(),
-        '{}',
-      );
+      expect(environment.buildDir.childFile('recorded_uses.json').readAsStringSync(), '{}');
       expect(processManager, hasNoRemainingExpectations);
     });
   });

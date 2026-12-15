@@ -45,7 +45,8 @@ String _plutil(String path, String keyPath) {
   return (result.stdout as String).trim();
 }
 
-const _sceneConfiguration = 'UIApplicationSceneManifest.UISceneConfigurations.'
+const _sceneConfiguration =
+    'UIApplicationSceneManifest.UISceneConfigurations.'
     'UIWindowSceneSessionRoleApplication.0';
 
 /// The opening tag of the storyboard element whose class is
@@ -115,9 +116,10 @@ void main() {
         'fileRef = $fileRef ',
       ).firstMatch(pbxproj)![1]!;
 
-      String section(String name) =>
-          RegExp('/\\* Begin $name section \\*/(.*?)/\\* End $name section \\*/', dotAll: true)
-              .firstMatch(pbxproj)![1]!;
+      String section(String name) => RegExp(
+        '/\\* Begin $name section \\*/(.*?)/\\* End $name section \\*/',
+        dotAll: true,
+      ).firstMatch(pbxproj)![1]!;
       expect(section('PBXSourcesBuildPhase'), contains(buildFile));
       expect(section('PBXGroup'), contains('$fileRef /* SceneDelegate.swift */'));
     });

@@ -143,8 +143,8 @@ class TvosKernelSnapshot extends KernelSnapshot {
       throw MissingDefineException(kTargetPlatform, 'kernel_snapshot');
     }
     final buildMode = BuildMode.fromCliName(buildModeEnvironment);
-    final String targetFile = environment.defines[kTargetFile] ??
-        environment.fileSystem.path.join('lib', 'main.dart');
+    final String targetFile =
+        environment.defines[kTargetFile] ?? environment.fileSystem.path.join('lib', 'main.dart');
     final File packagesFile = findPackageConfigFileOrDefault(environment.projectDir);
     final String targetFileAbsolute = environment.fileSystem.file(targetFile).absolute.path;
     // everything besides 'false' is considered to be enabled.
@@ -153,8 +153,10 @@ class TvosKernelSnapshot extends KernelSnapshot {
 
     // This configuration is all optional.
     final String? frontendServerStarterPath = environment.defines[kFrontendServerStarterPath];
-    final List<String> extraFrontEndOptions =
-        decodeCommaSeparated(environment.defines, kExtraFrontEndOptions);
+    final List<String> extraFrontEndOptions = decodeCommaSeparated(
+      environment.defines,
+      kExtraFrontEndOptions,
+    );
     // `KernelSnapshot.outputs` — which we inherit — declares
     // recorded_uses.json, and since Flutter 3.50 it does so unconditionally
     // (3.47 gated it on the record-use feature). Both the link hooks and the
@@ -460,8 +462,11 @@ List<String> resolveAuthenticationArgs(
       if (id.isEmpty) idVar,
       if (issuer.isEmpty) issuerVar,
     ];
-    final bool configuredSomething = <String>[pathVar, idVar, issuerVar]
-        .any(environment.containsKey);
+    final bool configuredSomething = <String>[
+      pathVar,
+      idVar,
+      issuerVar,
+    ].any(environment.containsKey);
     if (configuredSomething) {
       logger.printWarning(
         'App Store Connect API key authentication is partly configured: '
@@ -491,8 +496,8 @@ List<String> resolveAuthenticationArgs(
       '$pathVar is set but $resolved does not exist; falling back to the '
       'Xcode account for provisioning.'
       '${path.startsWith('~') && expanded == path ? ' (The leading `~` was '
-          'passed through literally and no HOME is set to expand it against; '
-          'use an absolute path.)' : ''}',
+                'passed through literally and no HOME is set to expand it against; '
+                'use an absolute path.)' : ''}',
     );
     return const <String>[];
   }
@@ -647,7 +652,9 @@ class NativeTvosBundle extends Target {
     //     "Embed Flutter.framework" phase embeds them from.
     await stageCodeAssetFrameworks(
       source: environment.buildDir.childDirectory(TvosInstallCodeAssets.directoryName),
-      target: tvosProjectDir.childDirectory('Flutter').childDirectory(kStagedCodeAssetsDirectoryName),
+      target: tvosProjectDir
+          .childDirectory('Flutter')
+          .childDirectory(kStagedCodeAssetsDirectoryName),
     );
 
     // 2c. Bring a generated "Embed Flutter.framework" phase that predates code
@@ -748,11 +755,7 @@ class NativeTvosBundle extends Target {
     // for none.
     final List<String> authenticationArgs = buildInfo.simulator || !buildInfo.codesign
         ? const <String>[]
-        : resolveAuthenticationArgs(
-            globals.platform.environment,
-            globals.fs,
-            globals.logger,
-          );
+        : resolveAuthenticationArgs(globals.platform.environment, globals.fs, globals.logger);
 
     // Remove every code-asset framework an earlier build left in the app,
     // before Xcode signs the app around it. A project whose phase does not
@@ -1441,8 +1444,10 @@ class NativeTvosBundle extends Target {
       return const <String>[]; // Unreadable — don't crash the build over it.
     }
     if (!indexContents.contains('top-shelf-image-wide')) {
-      missing.add('the "top-shelf-image-wide" role in '
-          'AppIcon.brandassets/Contents.json');
+      missing.add(
+        'the "top-shelf-image-wide" role in '
+        'AppIcon.brandassets/Contents.json',
+      );
     }
     for (final stack in const <String>['Small', 'Large']) {
       for (final layer in const <String>['Back', 'Middle', 'Front']) {
@@ -1469,8 +1474,7 @@ class NativeTvosBundle extends Target {
     final File pbxproj = tvosProjectDir
         .childDirectory('Runner.xcodeproj')
         .childFile('project.pbxproj');
-    return pbxproj.existsSync() &&
-        pbxproj.readAsStringSync().contains('Embed Flutter.framework');
+    return pbxproj.existsSync() && pbxproj.readAsStringSync().contains('Embed Flutter.framework');
   }
 
   /// Copies the staged `Flutter.framework` into the build's products directory,
@@ -1492,9 +1496,7 @@ class NativeTvosBundle extends Target {
       // this only happens when staging was skipped entirely.
       return;
     }
-    final Directory productsDir = globals.fs
-        .directory(symroot)
-        .childDirectory(platformSuffix);
+    final Directory productsDir = globals.fs.directory(symroot).childDirectory(platformSuffix);
     productsDir.createSync(recursive: true);
     final ProcessResult result = globals.processManager.runSync(<String>[
       'rsync',
@@ -1736,10 +1738,7 @@ class NativeTvosBundle extends Target {
   /// dlsym binds one of two symbol copies). A warning rather than a hard error:
   /// the build can still succeed, and we don't want to break a project that
   /// happens to work while the user migrates.
-  void _warnIfPodfileMayDoubleLink(
-    Directory tvosProjectDir,
-    List<TvosSpmPlugin> spmPlugins,
-  ) {
+  void _warnIfPodfileMayDoubleLink(Directory tvosProjectDir, List<TvosSpmPlugin> spmPlugins) {
     final File podfile = tvosProjectDir.childFile('Podfile');
     if (!podfile.existsSync()) {
       return;
@@ -1762,19 +1761,14 @@ class NativeTvosBundle extends Target {
   /// generated `FlutterGeneratedPluginSwiftPackage` umbrella while the app has
   /// SPM plugins to link. Skips the check when the pbxproj can't be read (the
   /// xcodebuild step will report any genuine project problem itself).
-  void _verifyRunnerLinksUmbrella(
-    Directory tvosProjectDir,
-    List<TvosSpmPlugin> spmPlugins,
-  ) {
+  void _verifyRunnerLinksUmbrella(Directory tvosProjectDir, List<TvosSpmPlugin> spmPlugins) {
     final File pbxproj = tvosProjectDir
         .childDirectory('Runner.xcodeproj')
         .childFile('project.pbxproj');
     if (!pbxproj.existsSync()) {
       return;
     }
-    if (pbxproj
-        .readAsStringSync()
-        .contains(TvosSwiftPackageManager.kGeneratedPluginsPackageName)) {
+    if (pbxproj.readAsStringSync().contains(TvosSwiftPackageManager.kGeneratedPluginsPackageName)) {
       return;
     }
     final String names = spmPlugins.map((TvosSpmPlugin p) => p.name).join(', ');
@@ -1848,9 +1842,7 @@ class NativeTvosBundle extends Target {
     // incremental builds rely on.
     if (!buildInfo.buildInfo.isDebug) {
       if (stripJitPayload(stagedAssets: flutterAssetsTarget)) {
-        globals.logger.printTrace(
-          'Removed kernel_blob.bin staged by an earlier debug build',
-        );
+        globals.logger.printTrace('Removed kernel_blob.bin staged by an earlier debug build');
       }
     }
 
@@ -2110,10 +2102,9 @@ class NativeTvosBundle extends Target {
   /// (e.g. 26.0) and App Store validation rejects the archive with
   /// ITMS-90208: App.framework's `MinimumOSVersion` (15.0) must match the
   /// binary's `minos`.
-  static String tvosVersionMinFlag(String sdkName) =>
-      sdkName.contains('simulator')
-          ? '-mtvos-simulator-version-min=$kTvosMinimumOSVersion'
-          : '-mtvos-version-min=$kTvosMinimumOSVersion';
+  static String tvosVersionMinFlag(String sdkName) => sdkName.contains('simulator')
+      ? '-mtvos-simulator-version-min=$kTvosMinimumOSVersion'
+      : '-mtvos-version-min=$kTvosMinimumOSVersion';
 
   /// The full `xcodebuild` argv for the native build.
   ///
@@ -2376,20 +2367,17 @@ class NativeTvosBundle extends Target {
     // build phase script. Without it, every Apple TV build reports the
     // default version, which breaks `package_info_plus` and any code
     // that surfaces `CFBundleShortVersionString` / `CFBundleVersion`.
-    final String buildName = buildInfo.buildInfo.buildName
-        ?? project.manifest.buildName
-        ?? '1.0.0';
-    final String buildNumber = buildInfo.buildInfo.buildNumber
-        ?? project.manifest.buildNumber
-        ?? '1';
+    final String buildName = buildInfo.buildInfo.buildName ?? project.manifest.buildName ?? '1.0.0';
+    final String buildNumber =
+        buildInfo.buildInfo.buildNumber ?? project.manifest.buildNumber ?? '1';
 
-    final String flutterRoot = globals.fs.path.normalize(
-      globals.fs.path.join(Cache.flutterRoot!),
-    );
+    final String flutterRoot = globals.fs.path.normalize(globals.fs.path.join(Cache.flutterRoot!));
     final String applicationPath = project.directory.path;
     final String buildDir = project.directory.childDirectory('build').path;
 
-    flutterDir.childFile('Generated.xcconfig').writeAsStringSync(
+    flutterDir
+        .childFile('Generated.xcconfig')
+        .writeAsStringSync(
           buildGeneratedXcconfig(
             flutterRoot: flutterRoot,
             applicationPath: applicationPath,
@@ -2406,7 +2394,9 @@ class NativeTvosBundle extends Target {
     // Generated.xcconfig. Native-build tooling that runs inside pod script
     // phases (e.g. cargokit) sources it to locate the Dart SDK via
     // FLUTTER_ROOT, so tvOS must provide it too.
-    flutterDir.childFile('flutter_export_environment.sh').writeAsStringSync(
+    flutterDir
+        .childFile('flutter_export_environment.sh')
+        .writeAsStringSync(
           buildFlutterExportEnvironment(
             flutterRoot: flutterRoot,
             applicationPath: applicationPath,
@@ -2419,12 +2409,8 @@ class NativeTvosBundle extends Target {
 
     // Debug.xcconfig / Release.xcconfig — always written with the Pods include
     // so the CocoaPods sandbox check passes.
-    flutterDir
-        .childFile('Debug.xcconfig')
-        .writeAsStringSync(buildModeXcconfig('debug'));
-    flutterDir
-        .childFile('Release.xcconfig')
-        .writeAsStringSync(buildModeXcconfig('release'));
+    flutterDir.childFile('Debug.xcconfig').writeAsStringSync(buildModeXcconfig('debug'));
+    flutterDir.childFile('Release.xcconfig').writeAsStringSync(buildModeXcconfig('release'));
   }
 
   /// Body of `tvos/Flutter/<Mode>.xcconfig`.

@@ -41,7 +41,8 @@ class TvosAppScaffold {
     f.writeAsStringSync(contents);
   }
 
-  String _pubspec(String name) => '''
+  String _pubspec(String name) =>
+      '''
 name: $name
 description: "A tvOS example app for $name."
 publish_to: 'none'
@@ -67,7 +68,8 @@ flutter:
   uses-material-design: true
 ''';
 
-  String _mainDart(String name) => '''
+  String _mainDart(String name) =>
+      '''
 import 'package:material_ui/material_ui.dart';
 
 void main() => runApp(const ${_pascal(name)}App());
@@ -89,7 +91,8 @@ class ${_pascal(name)}App extends StatelessWidget {
 }
 ''';
 
-  String _widgetTest(String name) => '''
+  String _widgetTest(String name) =>
+      '''
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -124,7 +127,8 @@ tvos/.symlinks/
 tvos/Flutter/Flutter.framework
 ''';
 
-  String _readme(String name) => '''
+  String _readme(String name) =>
+      '''
 # $name
 
 A tvOS-only example app. Run it on an Apple TV simulator with:

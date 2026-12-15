@@ -41,15 +41,14 @@ public class GadgetPlugin: NSObject, FlutterPlugin {
 void main() {
   group('SwiftPorter', () {
     testWithoutContext('strips iOS-only imports independent of the API regex', () {
-      final PortingResult r =
-          SwiftPorter().port(_kSwiftSource, fileRelativePath: 'tvos/Classes/GadgetPlugin.swift');
+      final PortingResult r = SwiftPorter().port(
+        _kSwiftSource,
+        fileRelativePath: 'tvos/Classes/GadgetPlugin.swift',
+      );
 
       // `import WebKit` is commented out even though "import WebKit" does not
       // itself match the WKWebView usage regex — the bug this asserts against.
-      expect(
-        r.transformed,
-        contains('// import WebKit  // removed by `flutter-tvos plugin port`'),
-      );
+      expect(r.transformed, contains('// import WebKit  // removed by `flutter-tvos plugin port`'));
       expect(r.strippedImports, contains('import WebKit'));
       // The supported imports are untouched and stay at the top.
       expect(r.transformed, startsWith('import Flutter\nimport UIKit\n'));
@@ -65,14 +64,18 @@ void main() {
     });
 
     testWithoutContext('stubs handlers that reference unsupported APIs', () {
-      final PortingResult r =
-          SwiftPorter().port(_kSwiftSource, fileRelativePath: 'tvos/Classes/GadgetPlugin.swift');
+      final PortingResult r = SwiftPorter().port(
+        _kSwiftSource,
+        fileRelativePath: 'tvos/Classes/GadgetPlugin.swift',
+      );
 
       expect(r.stubbedCases, <String>['closeWebView', 'openWebView']);
       // The stub line is injected ...
       expect(
         r.transformed,
-        contains('result(FlutterMethodNotImplemented)  // TODO(porter): tvOS-incompatible API stubbed'),
+        contains(
+          'result(FlutterMethodNotImplemented)  // TODO(porter): tvOS-incompatible API stubbed',
+        ),
       );
       // ... and the original body is retained but commented out (kept so the
       // user can see what was removed, not active code any more).
@@ -83,17 +86,20 @@ void main() {
         reason: 'the WKWebView line must be commented, not live',
       );
 
-      final Iterable<PortingFinding> stubFindings = r.findings
-          .where((PortingFinding f) => f.action == FindingAction.stubbedMethod);
-      expect(
-        stubFindings.map((PortingFinding f) => f.enclosingMethod).toSet(),
-        <String>{'openWebView', 'closeWebView'},
+      final Iterable<PortingFinding> stubFindings = r.findings.where(
+        (PortingFinding f) => f.action == FindingAction.stubbedMethod,
       );
+      expect(stubFindings.map((PortingFinding f) => f.enclosingMethod).toSet(), <String>{
+        'openWebView',
+        'closeWebView',
+      });
     });
 
     testWithoutContext('flags partial APIs without modifying the code', () {
-      final PortingResult r =
-          SwiftPorter().port(_kSwiftSource, fileRelativePath: 'tvos/Classes/GadgetPlugin.swift');
+      final PortingResult r = SwiftPorter().port(
+        _kSwiftSource,
+        fileRelativePath: 'tvos/Classes/GadgetPlugin.swift',
+      );
 
       // `launch` uses UIApplication.shared.open — partial, code stays.
       expect(
@@ -110,8 +116,7 @@ void main() {
     });
 
     testWithoutContext('records the methods it detected for the report', () {
-      final PortingResult r =
-          SwiftPorter().port(_kSwiftSource, fileRelativePath: 'x.swift');
+      final PortingResult r = SwiftPorter().port(_kSwiftSource, fileRelativePath: 'x.swift');
 
       expect(
         r.detectedMethods,
@@ -138,12 +143,13 @@ public class FooPlugin: NSObject, FlutterPlugin {
     });
 
     testWithoutContext('always ends with exactly one trailing newline', () {
-      final PortingResult noNewline =
-          SwiftPorter().port('let x = 1', fileRelativePath: 'x.swift');
+      final PortingResult noNewline = SwiftPorter().port('let x = 1', fileRelativePath: 'x.swift');
       expect(noNewline.transformed, 'let x = 1\n');
 
-      final PortingResult oneNewline =
-          SwiftPorter().port('let x = 1\n', fileRelativePath: 'x.swift');
+      final PortingResult oneNewline = SwiftPorter().port(
+        'let x = 1\n',
+        fileRelativePath: 'x.swift',
+      );
       expect(oneNewline.transformed, 'let x = 1\n');
     });
 
@@ -161,8 +167,10 @@ import Foundation
 
 final class Foo {}
 ''';
-      final PortingResult r =
-          SwiftPorter().port(pigeon, fileRelativePath: 'tvos/Classes/messages.g.swift');
+      final PortingResult r = SwiftPorter().port(
+        pigeon,
+        fileRelativePath: 'tvos/Classes/messages.g.swift',
+      );
       // tvOS now takes the iOS branch (parenthesised to keep precedence).
       expect(r.transformed, contains('#if (os(iOS) || os(tvOS))'));
       expect(r.transformed, contains('  import Flutter'));
@@ -196,15 +204,15 @@ func f() {
     });
 
     testWithoutContext(
-        'widens the bundled-asset fallback to tvOS but not the FlutterMacOS import',
-        () {
-      // The shared flutter/packages asset-resolution idiom: the macOS
-      // fallback is Foundation-only and is also needed on tvOS, where
-      // Bundle.main.path(forResource:ofType:) cannot resolve a nested
-      // flutter_assets/ path. The `import FlutterMacOS` guard right
-      // above it must stay macOS-only (tvOS uses the iOS Flutter
-      // module). Synthetic fixture — no real plugin names.
-      const src = '''
+      'widens the bundled-asset fallback to tvOS but not the FlutterMacOS import',
+      () {
+        // The shared flutter/packages asset-resolution idiom: the macOS
+        // fallback is Foundation-only and is also needed on tvOS, where
+        // Bundle.main.path(forResource:ofType:) cannot resolve a nested
+        // flutter_assets/ path. The `import FlutterMacOS` guard right
+        // above it must stay macOS-only (tvOS uses the iOS Flutter
+        // module). Synthetic fixture — no real plugin names.
+        const src = '''
 import Foundation
 
 #if os(iOS)
@@ -223,29 +231,28 @@ func fileURLForAsset(_ key: String) -> String? {
   return path
 }
 ''';
-      final PortingResult r =
-          SwiftPorter().port(src, fileRelativePath: 'x.swift');
+        final PortingResult r = SwiftPorter().port(src, fileRelativePath: 'x.swift');
 
-      // The asset-fallback guard is widened to also run on tvOS.
-      expect(
-        r.transformed,
-        contains('#if (os(macOS) || os(tvOS))\n'),
-        reason: 'asset fallback must execute on tvOS',
-      );
-      expect(r.transformed,
-          contains('relativeTo: Bundle.main.bundleURL'));
-      // The import guard is NOT widened — tvOS must not import
-      // FlutterMacOS (it takes the widened os(iOS) Flutter branch).
-      expect(r.transformed, contains('#elseif os(macOS)\n'));
-      expect(r.transformed, contains('  import FlutterMacOS'));
-      expect(
-        r.transformed,
-        isNot(contains('(os(macOS) || os(tvOS))\n  import FlutterMacOS')),
-        reason: 'FlutterMacOS import guard must stay macOS-only',
-      );
-      // And the iOS branch is widened as before.
-      expect(r.transformed, contains('#if (os(iOS) || os(tvOS))\n'));
-    });
+        // The asset-fallback guard is widened to also run on tvOS.
+        expect(
+          r.transformed,
+          contains('#if (os(macOS) || os(tvOS))\n'),
+          reason: 'asset fallback must execute on tvOS',
+        );
+        expect(r.transformed, contains('relativeTo: Bundle.main.bundleURL'));
+        // The import guard is NOT widened — tvOS must not import
+        // FlutterMacOS (it takes the widened os(iOS) Flutter branch).
+        expect(r.transformed, contains('#elseif os(macOS)\n'));
+        expect(r.transformed, contains('  import FlutterMacOS'));
+        expect(
+          r.transformed,
+          isNot(contains('(os(macOS) || os(tvOS))\n  import FlutterMacOS')),
+          reason: 'FlutterMacOS import guard must stay macOS-only',
+        );
+        // And the iOS branch is widened as before.
+        expect(r.transformed, contains('#if (os(iOS) || os(tvOS))\n'));
+      },
+    );
 
     testWithoutContext('widens @available/#available iOS clauses to tvOS', () {
       const src = '''
@@ -267,19 +274,16 @@ func alreadyWide() {}
 @available(macOS 12.0, *)
 func macOnly() {}
 ''';
-      final PortingResult r =
-          SwiftPorter().port(src, fileRelativePath: 'x.swift');
+      final PortingResult r = SwiftPorter().port(src, fileRelativePath: 'x.swift');
 
       // iOS version mirrored onto tvOS, other platforms + `*` preserved,
       // and a trailing condition outside the parens is untouched.
-      expect(r.transformed,
-          contains('@available(iOS 15.0, tvOS 15.0, macOS 12.0, *)'));
+      expect(r.transformed, contains('@available(iOS 15.0, tvOS 15.0, macOS 12.0, *)'));
       expect(
         r.transformed,
         contains('if #available(iOS 26.0, tvOS 26.0, *), x.isUltraConstrained {'),
       );
-      expect(r.transformed,
-          contains('if #available(iOS 17.4, tvOS 17.4, macOS 14.4, *) {'));
+      expect(r.transformed, contains('if #available(iOS 17.4, tvOS 17.4, macOS 14.4, *) {'));
       // Idempotent: a clause that already names tvOS is left as-is.
       expect(r.transformed, contains('@available(iOS 13.0, tvOS 13.0, *)'));
       expect(
@@ -292,13 +296,13 @@ func macOnly() {}
     });
 
     testWithoutContext(
-        'type-level tvOS-absent APIs are disabled behind #if !os(tvOS), not rejected',
-        () {
-      // Graceful partial port: an unsupported API used at type /
-      // top-level scope (not a stubbable handler) has its enclosing
-      // declaration wrapped in `#if !os(tvOS)` so the rest of the
-      // package still compiles. The clean helper below must survive.
-      const src = '''
+      'type-level tvOS-absent APIs are disabled behind #if !os(tvOS), not rejected',
+      () {
+        // Graceful partial port: an unsupported API used at type /
+        // top-level scope (not a stubbable handler) has its enclosing
+        // declaration wrapped in `#if !os(tvOS)` so the rest of the
+        // package still compiles. The clean helper below must survive.
+        const src = '''
 import Flutter
 import SafariServices
 
@@ -314,26 +318,37 @@ func untouched() {
   print("this stays live on tvOS")
 }
 ''';
-      final PortingResult r =
-          SwiftPorter().port(src, fileRelativePath: 'tvos/Classes/Session.swift');
+        final PortingResult r = SwiftPorter().port(
+          src,
+          fileRelativePath: 'tvos/Classes/Session.swift',
+        );
 
-      final disabled = <String>{
-        for (final PortingFinding f in r.findings)
-          if (f.action == FindingAction.disabledOnTvos) f.pattern.name,
-      };
-      expect(disabled, containsAll(<String>['SafariServices', 'CaptiveNetwork']),
-          reason: 'type-level unsupported APIs become disabledOnTvos findings');
-      // The offending declarations are compiled out on tvOS …
-      expect(r.transformed, contains('#if !os(tvOS)'));
-      expect(r.transformed, contains('#endif  // flutter-tvos plugin port: '
-          'disabled on tvOS'));
-      expect(r.transformed, contains('SFSafariViewController'),
-          reason: 'kept, but inside the guard');
-      // … while unrelated code is left live (no whole-file rejection).
-      expect(
-        r.transformed,
-        contains('func untouched() {\n  print("this stays live on tvOS")'),
-      );
-    });
+        final disabled = <String>{
+          for (final PortingFinding f in r.findings)
+            if (f.action == FindingAction.disabledOnTvos) f.pattern.name,
+        };
+        expect(
+          disabled,
+          containsAll(<String>['SafariServices', 'CaptiveNetwork']),
+          reason: 'type-level unsupported APIs become disabledOnTvos findings',
+        );
+        // The offending declarations are compiled out on tvOS …
+        expect(r.transformed, contains('#if !os(tvOS)'));
+        expect(
+          r.transformed,
+          contains(
+            '#endif  // flutter-tvos plugin port: '
+            'disabled on tvOS',
+          ),
+        );
+        expect(
+          r.transformed,
+          contains('SFSafariViewController'),
+          reason: 'kept, but inside the guard',
+        );
+        // … while unrelated code is left live (no whole-file rejection).
+        expect(r.transformed, contains('func untouched() {\n  print("this stays live on tvOS")'));
+      },
+    );
   });
 }

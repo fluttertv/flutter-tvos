@@ -41,7 +41,6 @@ class TvosVersionsCommand extends FlutterCommand {
   @override
   String get category => FlutterCommandCategory.sdk;
 
-
   // Listing tags and moving the checkout both need nothing from the artifact
   // cache, and updating it first is actively wrong here: on a fresh clone it
   // downloads hundreds of megabytes to print a list, and `use` would update the
@@ -75,8 +74,9 @@ class TvosVersionsCommand extends FlutterCommand {
     // of the nine tagged Flutter versions have two tool releases, so that is
     // the ordinary state of anyone who has not upgraded within their line.
     // When the two differ, name what they are actually on.
-    final TvosRelease? currentRelease =
-        current.tag == null ? null : TvosRelease.parse(current.tag!);
+    final TvosRelease? currentRelease = current.tag == null
+        ? null
+        : TvosRelease.parse(current.tag!);
 
     for (final release in shown) {
       final isCurrent = showAll
@@ -85,8 +85,8 @@ class TvosVersionsCommand extends FlutterCommand {
       final bool onOlderToolRelease = isCurrent && release.tag != current.tag;
       globals.printStatus(
         '  ${release.flutterVersion.padRight(9)}'
-        '${release.tag.padRight(24)}'
-        '${isCurrent ? (onOlderToolRelease ? '(current: ${current.tag})' : '(current)') : ''}'
+                '${release.tag.padRight(24)}'
+                '${isCurrent ? (onOlderToolRelease ? '(current: ${current.tag})' : '(current)') : ''}'
             .trimRight(),
       );
     }

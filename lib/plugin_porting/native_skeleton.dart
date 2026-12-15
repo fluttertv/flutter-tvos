@@ -27,28 +27,20 @@ class NativeSkeleton {
 
   /// Relative-path → file-content for the whole generated package. Pure
   /// (no I/O) so the scaffolder owns writing and it unit-tests directly.
-  Map<String, String> files({
-    required PluginSource source,
-    required String licenseHolder,
-  }) {
+  Map<String, String> files({required PluginSource source, required String licenseHolder}) {
     final String out = source.outputPackageName;
     final String swiftClass = source.pluginClass;
     final channel = 'plugins.flutter.io/${source.basePackageName}';
 
     return <String, String>{
-      'pubspec.yaml':
-          tmpl.renderPubspec(source: source, licenseHolder: licenseHolder),
-      'README.md':
-          tmpl.renderReadme(source: source, licenseHolder: licenseHolder),
+      'pubspec.yaml': tmpl.renderPubspec(source: source, licenseHolder: licenseHolder),
+      'README.md': tmpl.renderReadme(source: source, licenseHolder: licenseHolder),
       'CHANGELOG.md': tmpl.renderChangelog(source: source),
       'analysis_options.yaml': tmpl.renderAnalysisOptions(),
       '.gitignore': tmpl.renderGitignore(),
-      'test/${out}_test.dart':
-          tmpl.renderTestStub(source: source, licenseHolder: licenseHolder),
-      'tvos/$out.podspec':
-          tmpl.renderPodspec(source: source, licenseHolder: licenseHolder),
-      'lib/$out.dart':
-          tmpl.renderDartEntry(source: source, licenseHolder: licenseHolder),
+      'test/${out}_test.dart': tmpl.renderTestStub(source: source, licenseHolder: licenseHolder),
+      'tvos/$out.podspec': tmpl.renderPodspec(source: source, licenseHolder: licenseHolder),
+      'lib/$out.dart': tmpl.renderDartEntry(source: source, licenseHolder: licenseHolder),
       'tvos/Classes/$swiftClass.swift': _swiftStub(source, channel),
       'PORTING_REPORT.md': _report(source),
       // A runnable, tvOS-only example so the skeleton is testable
@@ -58,13 +50,15 @@ class NativeSkeleton {
       'example/lib/main.dart': _exampleMain(source),
       'example/analysis_options.yaml': tmpl.renderAnalysisOptions(),
       'example/.gitignore': tmpl.renderGitignore(),
-      'example/README.md': '# ${source.basePackageName}_example\n\n'
+      'example/README.md':
+          '# ${source.basePackageName}_example\n\n'
           'tvOS-only example for `$out`. Run with:\n\n'
           '```sh\nflutter-tvos run\n```\n',
     };
   }
 
-  String _swiftStub(PluginSource source, String channel) => '''
+  String _swiftStub(PluginSource source, String channel) =>
+      '''
 // Copyright 2026 The FlutterTV Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
@@ -124,7 +118,8 @@ flutter:
 ''';
   }
 
-  String _exampleMain(PluginSource source) => '''
+  String _exampleMain(PluginSource source) =>
+      '''
 import 'package:material_ui/material_ui.dart';
 
 void main() => runApp(const ExampleApp());

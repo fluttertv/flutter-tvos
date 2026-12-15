@@ -190,10 +190,7 @@ buildSettings = {
     testWithoutContext('is inert and silent when nothing is set', () {
       // The common case: a machine with a working Xcode account must behave
       // exactly as it did before this existed, and must not be nagged.
-      expect(
-        resolveAuthenticationArgs(<String, String>{}, fileSystem, logger),
-        isEmpty,
-      );
+      expect(resolveAuthenticationArgs(<String, String>{}, fileSystem, logger), isEmpty);
       expect(logger.warningText, isEmpty);
       expect(logger.statusText, isEmpty);
     });
@@ -281,11 +278,7 @@ buildSettings = {
 
       expect(
         resolveAuthenticationArgs(
-          env(
-            path: '/keys/AuthKey_ABC.p8\n',
-            id: 'ABC1234567\n',
-            issuer: 'issuer-uuid\n',
-          ),
+          env(path: '/keys/AuthKey_ABC.p8\n', id: 'ABC1234567\n', issuer: 'issuer-uuid\n'),
           fileSystem,
           logger,
         ),
@@ -349,10 +342,7 @@ buildSettings = {
           fileSystem,
           logger,
         ),
-        containsAllInOrder(<String>[
-          '-authenticationKeyPath',
-          '/work/keys/AuthKey_ABC.p8',
-        ]),
+        containsAllInOrder(<String>['-authenticationKeyPath', '/work/keys/AuthKey_ABC.p8']),
       );
     });
 
@@ -395,14 +385,16 @@ buildSettings = {
       // Without this, the whole feature can be unhooked from the build and
       // every test of resolveAuthenticationArgs still passes.
       expect(
-        args(authenticationArgs: <String>[
-          '-authenticationKeyPath',
-          '/keys/AuthKey_ABC.p8',
-          '-authenticationKeyID',
-          'ABC1234567',
-          '-authenticationKeyIssuerID',
-          'issuer-uuid',
-        ]),
+        args(
+          authenticationArgs: <String>[
+            '-authenticationKeyPath',
+            '/keys/AuthKey_ABC.p8',
+            '-authenticationKeyID',
+            'ABC1234567',
+            '-authenticationKeyIssuerID',
+            'issuer-uuid',
+          ],
+        ),
         containsAllInOrder(<String>[
           '-allowProvisioningUpdates',
           '-authenticationKeyPath',
@@ -483,21 +475,20 @@ buildSettings = {
     // no certificate, which is not where anyone runs the suite, so a regression
     // would surface as a red CI build in release-train rather than a red test.
 
-    NativeTvosBundle bundle({bool codesign = true, bool simulator = false}) =>
-        NativeTvosBundle(
-          TvosBuildInfo(
-            const BuildInfo(
-              BuildMode.release,
-              null,
-              treeShakeIcons: false,
-              packageConfigPath: '.dart_tool/package_config.json',
-            ),
-            targetArch: 'arm64',
-            simulator: simulator,
-            codesign: codesign,
-          ),
-          'lib/main.dart',
-        );
+    NativeTvosBundle bundle({bool codesign = true, bool simulator = false}) => NativeTvosBundle(
+      TvosBuildInfo(
+        const BuildInfo(
+          BuildMode.release,
+          null,
+          treeShakeIcons: false,
+          packageConfigPath: '.dart_tool/package_config.json',
+        ),
+        targetArch: 'arm64',
+        simulator: simulator,
+        codesign: codesign,
+      ),
+      'lib/main.dart',
+    );
 
     testUsingContext(
       'an unsigned device build passes exactly the five settings that make it work',
@@ -545,9 +536,8 @@ buildSettings = {
       overrides: <Type, Generator>{
         FileSystem: () => fileSystem,
         ProcessManager: () => processManager,
-        Platform: () => FakePlatform(
-          environment: <String, String>{'DEVELOPMENT_TEAM': 'ABC1234567'},
-        ),
+        Platform: () =>
+            FakePlatform(environment: <String, String>{'DEVELOPMENT_TEAM': 'ABC1234567'}),
       },
     );
 
@@ -572,8 +562,7 @@ buildSettings = {
       () async {
         for (final codesign in <bool>[true, false]) {
           expect(
-            await bundle(codesign: codesign, simulator: true)
-                .resolveSigningArgs(
+            await bundle(codesign: codesign, simulator: true).resolveSigningArgs(
               fileSystem.directory('tvos')..createSync(recursive: true),
               true,
               codesign: codesign,

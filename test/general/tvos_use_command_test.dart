@@ -36,7 +36,8 @@ void main() {
     );
   });
 
-  const tagList = 'v3.44.7-tvos.1.4.2\n'
+  const tagList =
+      'v3.44.7-tvos.1.4.2\n'
       'v3.44.5-tvos.1.4.0\n'
       'v3.32.8-tvos.1.0.0\n';
 
@@ -112,7 +113,11 @@ void main() {
       targetHash: 'cafebabecafebabecafebabecafebabecafebabe',
     );
     processManager.addCommand(
-      const FakeCommand(command: <String>['git', 'status', '-s'], workingDirectory: '/repo', stdout: ' M lib/foo.dart\n'),
+      const FakeCommand(
+        command: <String>['git', 'status', '-s'],
+        workingDirectory: '/repo',
+        stdout: ' M lib/foo.dart\n',
+      ),
     );
     final command = TvosUseCommand(releases: releases);
 
@@ -140,10 +145,7 @@ void main() {
         workingDirectory: '/repo',
       ),
     ]);
-    final command = TvosUseCommand(
-      releases: releases,
-      runBootstrap: (_) async => 0,
-    );
+    final command = TvosUseCommand(releases: releases, runBootstrap: (_) async => 0);
 
     await createTestCommandRunner(command).run(<String>['use', '3.32.8']);
 
@@ -227,10 +229,7 @@ void main() {
         workingDirectory: '/repo',
       ),
     ]);
-    final command = TvosUseCommand(
-      releases: releases,
-      runBootstrap: (_) async => 0,
-    );
+    final command = TvosUseCommand(releases: releases, runBootstrap: (_) async => 0);
 
     await createTestCommandRunner(command).run(<String>['use', '3.32.8', '--force']);
 
@@ -307,13 +306,15 @@ void main() {
     );
   }, overrides: <Type, Generator>{Logger: () => logger});
 
-
   testUsingContext('the recovery command puts you back on your branch', () async {
     // Switching detaches, so a recovery that names the tag or hash leaves a
     // contributor at the right commit but not on the branch they were working
     // on -- and the branch is where they were.
     processManager.addCommands(<FakeCommand>[
-      const FakeCommand(command: <String>['git', 'fetch', '--tags', '--force'], workingDirectory: '/repo'),
+      const FakeCommand(
+        command: <String>['git', 'fetch', '--tags', '--force'],
+        workingDirectory: '/repo',
+      ),
       const FakeCommand(
         command: <String>['git', 'tag', '-l', '--sort=-v:refname'],
         workingDirectory: '/repo',
@@ -362,5 +363,4 @@ void main() {
     // branch.
     expect(logger.statusText, isNot(contains('--detach aaaabbbb')));
   }, overrides: <Type, Generator>{Logger: () => logger});
-
 }

@@ -53,8 +53,7 @@ List<String> expandTvosPlatformArgs(List<String> args) {
     return args;
   }
 
-  final List<String> others =
-      requested.where((String p) => p != 'tvos').toList();
+  final List<String> others = requested.where((String p) => p != 'tvos').toList();
   if (others.isEmpty) {
     // Pure tvOS: self-generated, no upstream flutter create at all.
     return <String>[...withoutPlatforms, '--tvos-only'];

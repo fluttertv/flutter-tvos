@@ -49,13 +49,7 @@ const String _revokedOnly = '''
      1 valid identity found
 ''';
 
-const List<String> _findIdentity = <String>[
-  'security',
-  'find-identity',
-  '-v',
-  '-p',
-  'codesigning',
-];
+const List<String> _findIdentity = <String>['security', 'find-identity', '-v', '-p', 'codesigning'];
 
 TvosEngineSigner _signer({
   required FileSystem fs,
@@ -102,8 +96,11 @@ void main() {
       final pm = FakeProcessManager.list(<FakeCommand>[
         const FakeCommand(command: _findIdentity, stdout: _distributionOnly),
       ]);
-      final ({String hash, String name})? identity =
-          _signer(fs: fileSystem, pm: pm, logger: logger).resolveIdentity();
+      final ({String hash, String name})? identity = _signer(
+        fs: fileSystem,
+        pm: pm,
+        logger: logger,
+      ).resolveIdentity();
       expect(identity?.name, 'Apple Distribution: Someone (TEAM123456)');
       expect(identity?.hash, 'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC');
     });
@@ -132,8 +129,11 @@ void main() {
       final pm = FakeProcessManager.list(<FakeCommand>[
         const FakeCommand(command: _findIdentity, stdout: _revokedFirst),
       ]);
-      final ({String hash, String name})? identity =
-          _signer(fs: fileSystem, pm: pm, logger: logger).resolveIdentity();
+      final ({String hash, String name})? identity = _signer(
+        fs: fileSystem,
+        pm: pm,
+        logger: logger,
+      ).resolveIdentity();
       // codesign exits 0 with a revoked certificate, so picking it would
       // produce a build that only fails at submission.
       expect(identity?.hash, 'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC');
@@ -193,7 +193,9 @@ void main() {
         ).resolveIdentity(),
         // Signing by an ambiguous name is what makes codesign fail with
         // "ambiguous (matches ... and ...)", so it is refused up front.
-        throwsA(isA<StateError>().having((StateError e) => e.message, 'message', contains('SHA-1'))),
+        throwsA(
+          isA<StateError>().having((StateError e) => e.message, 'message', contains('SHA-1')),
+        ),
       );
     });
 

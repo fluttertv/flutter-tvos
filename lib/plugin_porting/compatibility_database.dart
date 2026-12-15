@@ -102,17 +102,15 @@ const List<ApiPattern> compatibilityDatabase = <ApiPattern>[
   ),
   ApiPattern(
     name: 'SafariServices',
-    pattern: r'\bSFSafariViewController\b|\bSFSafariViewControllerDelegate\b'
+    pattern:
+        r'\bSFSafariViewController\b|\bSFSafariViewControllerDelegate\b'
         r'|\bSFAuthenticationSession\b|\bASWebAuthenticationSession\b',
     severity: Severity.unsupported,
     note:
         'SafariServices and AuthenticationServices web auth APIs are not '
         'available on tvOS. For OAuth-style flows, use a device-pairing model '
         '(QR code on TV, browser on phone) rather than an in-app browser.',
-    stripSwiftImports: <String>[
-      'import SafariServices',
-      'import AuthenticationServices',
-    ],
+    stripSwiftImports: <String>['import SafariServices', 'import AuthenticationServices'],
   ),
   ApiPattern(
     name: 'UIPasteboard',
@@ -159,8 +157,7 @@ const List<ApiPattern> compatibilityDatabase = <ApiPattern>[
     name: 'Photos',
     pattern: r'\bPHPhotoLibrary\b|\bPHAsset\b|\bPHFetchResult\b',
     severity: Severity.unsupported,
-    note:
-        'No Photos library on tvOS. See `UIImagePicker` for the same reason.',
+    note: 'No Photos library on tvOS. See `UIImagePicker` for the same reason.',
     stripSwiftImports: <String>['import Photos'],
   ),
   ApiPattern(
@@ -170,9 +167,7 @@ const List<ApiPattern> compatibilityDatabase = <ApiPattern>[
     note:
         'tvOS has no mail or messages composition UI. Shell out to a phone '
         'companion app or omit the feature.',
-    stripSwiftImports: <String>[
-      'import MessageUI',
-    ],
+    stripSwiftImports: <String>['import MessageUI'],
   ),
   ApiPattern(
     name: 'DocumentPicker',
@@ -182,10 +177,12 @@ const List<ApiPattern> compatibilityDatabase = <ApiPattern>[
   ),
   ApiPattern(
     name: 'Haptics',
-    pattern: r'\bUIFeedbackGenerator\b|\bUIImpactFeedbackGenerator\b'
+    pattern:
+        r'\bUIFeedbackGenerator\b|\bUIImpactFeedbackGenerator\b'
         r'|\bUINotificationFeedbackGenerator\b|\bUISelectionFeedbackGenerator\b',
     severity: Severity.unsupported,
-    note: 'No haptic feedback on Apple TV remotes. The Siri Remote does not '
+    note:
+        'No haptic feedback on Apple TV remotes. The Siri Remote does not '
         'vibrate.',
   ),
   ApiPattern(
@@ -209,7 +206,8 @@ const List<ApiPattern> compatibilityDatabase = <ApiPattern>[
   ),
   ApiPattern(
     name: 'CaptiveNetwork',
-    pattern: r'\bCNCopyCurrentNetworkInfo\b|\bCNCopySupportedInterfaces\b'
+    pattern:
+        r'\bCNCopyCurrentNetworkInfo\b|\bCNCopySupportedInterfaces\b'
         r'|\bkCNNetworkInfoKeySSID\b|\bkCNNetworkInfoKeyBSSID\b',
     severity: Severity.unsupported,
     note:
@@ -220,7 +218,8 @@ const List<ApiPattern> compatibilityDatabase = <ApiPattern>[
   ),
   ApiPattern(
     name: 'NetworkExtensionHotspot',
-    pattern: r'\bNEHotspotNetwork\b|\bNEHotspotConfiguration\b'
+    pattern:
+        r'\bNEHotspotNetwork\b|\bNEHotspotConfiguration\b'
         r'|\bNEHotspotConfigurationManager\b',
     severity: Severity.unsupported,
     note:
@@ -231,7 +230,8 @@ const List<ApiPattern> compatibilityDatabase = <ApiPattern>[
   ),
   ApiPattern(
     name: 'StoreKitCodeRedemption',
-    pattern: r'\bpresentCodeRedemptionSheet\b|\bSKStoreReviewController\b'
+    pattern:
+        r'\bpresentCodeRedemptionSheet\b|\bSKStoreReviewController\b'
         r'|\bSKStoreProductViewController\b',
     severity: Severity.unsupported,
     note:
@@ -252,7 +252,8 @@ const List<ApiPattern> compatibilityDatabase = <ApiPattern>[
   ),
   ApiPattern(
     name: 'GoogleSignInSDK',
-    pattern: r'\bGIDSignIn\b|\bGIDConfiguration\b|\bGIDGoogleUser\b'
+    pattern:
+        r'\bGIDSignIn\b|\bGIDConfiguration\b|\bGIDGoogleUser\b'
         r'|\bGIDSignInResult\b',
     severity: Severity.unsupported,
     note:
@@ -264,7 +265,8 @@ const List<ApiPattern> compatibilityDatabase = <ApiPattern>[
   ),
   ApiPattern(
     name: 'AVAudioSessionOptions',
-    pattern: r'\.defaultToSpeaker\b|\.allowBluetooth\b|\.allowBluetoothA2DP\b'
+    pattern:
+        r'\.defaultToSpeaker\b|\.allowBluetooth\b|\.allowBluetoothA2DP\b'
         r'|AVAudioSessionCategoryOptionDefaultToSpeaker'
         r'|AVAudioSessionCategoryOptionAllowBluetooth(?:A2DP)?',
     severity: Severity.unsupported,
@@ -279,7 +281,8 @@ const List<ApiPattern> compatibilityDatabase = <ApiPattern>[
   ),
   ApiPattern(
     name: 'CoreTelephony',
-    pattern: r'\bCTTelephonyNetworkInfo\b|\bCTCarrier\b|\bCTCellularData\b'
+    pattern:
+        r'\bCTTelephonyNetworkInfo\b|\bCTCarrier\b|\bCTCellularData\b'
         r'|\bCTCellularPlanProvisioning\b',
     severity: Severity.unsupported,
     note:
