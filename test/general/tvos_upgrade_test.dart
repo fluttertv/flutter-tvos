@@ -18,7 +18,10 @@ void main() {
     setUp(() {
       processManager = FakeProcessManager.empty();
       runner = TvosUpgradeCommandRunner(
-        processUtils: ProcessUtils(processManager: processManager, logger: BufferLogger.test()),
+        processUtils: ProcessUtils(
+          processManager: processManager,
+          logger: BufferLogger.test(),
+        ),
       )..workingDirectory = '/repo';
     });
 
@@ -85,7 +88,10 @@ void main() {
     setUp(() {
       processManager = FakeProcessManager.empty();
       runner = TvosUpgradeCommandRunner(
-        processUtils: ProcessUtils(processManager: processManager, logger: BufferLogger.test()),
+        processUtils: ProcessUtils(
+          processManager: processManager,
+          logger: BufferLogger.test(),
+        ),
       )..workingDirectory = '/repo';
     });
 
@@ -171,38 +177,51 @@ void main() {
         expect(logger.statusText, contains('already up to date at v3.44.1-tvos.1.2.0'));
         expect(processManager, hasNoRemainingExpectations);
       },
-      overrides: <Type, Generator>{ProcessManager: () => processManager, Logger: () => logger},
+      overrides: <Type, Generator>{
+        ProcessManager: () => processManager,
+        Logger: () => logger,
+      },
     );
 
-    testUsingContext('refuses to upgrade a dirty checkout without --force', () async {
-      processManager.addCommands(<FakeCommand>[
-        const FakeCommand(command: <String>['git', 'fetch', '--tags', '--force']),
-        const FakeCommand(
-          command: <String>['git', 'tag', '-l', '--sort=-v:refname'],
-          stdout: 'v3.44.1-tvos.1.2.0\n',
-        ),
-        const FakeCommand(
-          command: <String>['git', 'rev-parse', 'v3.44.1-tvos.1.2.0^{commit}'],
-          stdout: '$sha\n',
-        ),
-        const FakeCommand(
-          command: <String>['git', 'rev-parse', '--verify', 'HEAD'],
-          stdout: 'feedfacefeedfacefeedfacefeedfacefeedface\n',
-        ),
-        const FakeCommand(
-          command: <String>['git', 'describe', '--exact-match', '--tags', 'HEAD'],
-          exitCode: 128,
-        ),
-        const FakeCommand(command: <String>['git', 'status', '-s'], stdout: ' M lib/foo.dart\n'),
-      ]);
+    testUsingContext(
+      'refuses to upgrade a dirty checkout without --force',
+      () async {
+        processManager.addCommands(<FakeCommand>[
+          const FakeCommand(command: <String>['git', 'fetch', '--tags', '--force']),
+          const FakeCommand(
+            command: <String>['git', 'tag', '-l', '--sort=-v:refname'],
+            stdout: 'v3.44.1-tvos.1.2.0\n',
+          ),
+          const FakeCommand(
+            command: <String>['git', 'rev-parse', 'v3.44.1-tvos.1.2.0^{commit}'],
+            stdout: '$sha\n',
+          ),
+          const FakeCommand(
+            command: <String>['git', 'rev-parse', '--verify', 'HEAD'],
+            stdout: 'feedfacefeedfacefeedfacefeedfacefeedface\n',
+          ),
+          const FakeCommand(
+            command: <String>['git', 'describe', '--exact-match', '--tags', 'HEAD'],
+            exitCode: 128,
+          ),
+          const FakeCommand(
+            command: <String>['git', 'status', '-s'],
+            stdout: ' M lib/foo.dart\n',
+          ),
+        ]);
 
-      final runner = TvosUpgradeCommandRunner()..workingDirectory = '/repo';
-      await expectToolExitLater(
-        runner.runCommandFirstHalf(force: false, testFlow: true, verifyOnly: false),
-        contains('uncommitted changes'),
-      );
-      expect(processManager, hasNoRemainingExpectations);
-    }, overrides: <Type, Generator>{ProcessManager: () => processManager, Logger: () => logger});
+        final runner = TvosUpgradeCommandRunner()..workingDirectory = '/repo';
+        await expectToolExitLater(
+          runner.runCommandFirstHalf(force: false, testFlow: true, verifyOnly: false),
+          contains('uncommitted changes'),
+        );
+        expect(processManager, hasNoRemainingExpectations);
+      },
+      overrides: <Type, Generator>{
+        ProcessManager: () => processManager,
+        Logger: () => logger,
+      },
+    );
 
     testUsingContext(
       'fails closed when git status cannot be determined (no destructive checkout)',
@@ -244,7 +263,10 @@ void main() {
         // Crucially, no destructive git command was ever queued/run.
         expect(processManager, hasNoRemainingExpectations);
       },
-      overrides: <Type, Generator>{ProcessManager: () => processManager, Logger: () => logger},
+      overrides: <Type, Generator>{
+        ProcessManager: () => processManager,
+        Logger: () => logger,
+      },
     );
   });
 
@@ -290,4 +312,5 @@ void main() {
       expect(processManager, hasNoRemainingExpectations);
     });
   });
+
 }

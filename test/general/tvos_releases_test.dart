@@ -96,7 +96,10 @@ void main() {
       processManager = FakeProcessManager.empty();
       releases = TvosReleases(
         workingDirectory: '/repo',
-        processUtils: ProcessUtils(processManager: processManager, logger: BufferLogger.test()),
+        processUtils: ProcessUtils(
+          processManager: processManager,
+          logger: BufferLogger.test(),
+        ),
       );
     });
 
@@ -169,7 +172,10 @@ void main() {
         ),
       ]);
 
-      await expectToolExitLater(releases.list(requireFetch: true), contains('cannot be trusted'));
+      await expectToolExitLater(
+        releases.list(requireFetch: true),
+        contains('cannot be trusted'),
+      );
     });
 
     testUsingContext('a failing "git tag -l" is a tool exit, not a crash', () async {
@@ -178,10 +184,7 @@ void main() {
       // reaches flutter's runner and becomes "Oops; flutter has exited
       // unexpectedly" with a crash report and an invitation to file a bug.
       processManager.addCommands(<FakeCommand>[
-        const FakeCommand(
-          command: <String>['git', 'fetch', '--tags', '--force'],
-          workingDirectory: '/repo',
-        ),
+        const FakeCommand(command: <String>['git', 'fetch', '--tags', '--force'], workingDirectory: '/repo'),
         const FakeCommand(
           command: <String>['git', 'tag', '-l', '--sort=-v:refname'],
           workingDirectory: '/repo',
@@ -215,7 +218,10 @@ void main() {
       processManager = FakeProcessManager.empty();
       releases = TvosReleases(
         workingDirectory: '/repo',
-        processUtils: ProcessUtils(processManager: processManager, logger: BufferLogger.test()),
+        processUtils: ProcessUtils(
+          processManager: processManager,
+          logger: BufferLogger.test(),
+        ),
       );
     });
 
@@ -225,8 +231,7 @@ void main() {
         const FakeCommand(
           command: <String>['git', 'tag', '-l', '--sort=-v:refname'],
           workingDirectory: '/repo',
-          stdout:
-              'v3.44.7-tvos.1.4.2\n'
+          stdout: 'v3.44.7-tvos.1.4.2\n'
               'v3.44.5-tvos.1.4.0\n'
               'v3.44.5-tvos.1.3.3\n'
               'v3.32.8-tvos.1.0.0\n',
@@ -278,7 +283,10 @@ void main() {
     test('a tag-shaped selector that does not exist also lists alternatives', () async {
       stubTagList();
 
-      await expectToolExitLater(releases.resolve('v3.44.5-tvos.9.9.9'), contains('3.44.5'));
+      await expectToolExitLater(
+        releases.resolve('v3.44.5-tvos.9.9.9'),
+        contains('3.44.5'),
+      );
     });
   });
 
@@ -290,7 +298,10 @@ void main() {
       processManager = FakeProcessManager.empty();
       releases = TvosReleases(
         workingDirectory: '/repo',
-        processUtils: ProcessUtils(processManager: processManager, logger: BufferLogger.test()),
+        processUtils: ProcessUtils(
+          processManager: processManager,
+          logger: BufferLogger.test(),
+        ),
       );
     });
 
@@ -306,11 +317,11 @@ void main() {
           workingDirectory: '/repo',
           stdout: 'v3.44.7-tvos.1.4.2\n',
         ),
-        const FakeCommand(
-          command: <String>['git', 'symbolic-ref', '-q', '--short', 'HEAD'],
-          workingDirectory: '/repo',
-          exitCode: 1,
-        ),
+      const FakeCommand(
+        command: <String>['git', 'symbolic-ref', '-q', '--short', 'HEAD'],
+        workingDirectory: '/repo',
+        exitCode: 1,
+      ),
       ]);
 
       final TvosVersion v = await releases.current();
@@ -330,11 +341,11 @@ void main() {
           command: <String>['git', 'describe', '--tags', '--exact-match', 'HEAD'],
           exitCode: 128,
         ),
-        const FakeCommand(
-          command: <String>['git', 'symbolic-ref', '-q', '--short', 'HEAD'],
-          workingDirectory: '/repo',
-          exitCode: 1,
-        ),
+      const FakeCommand(
+        command: <String>['git', 'symbolic-ref', '-q', '--short', 'HEAD'],
+        workingDirectory: '/repo',
+        exitCode: 1,
+      ),
       ]);
 
       final TvosVersion v = await releases.current();
@@ -345,17 +356,15 @@ void main() {
 
     test('hasUncommittedChanges is true for a dirty tree', () async {
       processManager.addCommand(
-        const FakeCommand(
-          command: <String>['git', 'status', '-s'],
-          workingDirectory: '/repo',
-          stdout: ' M lib/foo.dart\n',
-        ),
+        const FakeCommand(command: <String>['git', 'status', '-s'], workingDirectory: '/repo', stdout: ' M lib/foo.dart\n'),
       );
       expect(await releases.hasUncommittedChanges(), isTrue);
     });
 
     test('hasUncommittedChanges is false for a clean tree', () async {
-      processManager.addCommand(const FakeCommand(command: <String>['git', 'status', '-s']));
+      processManager.addCommand(
+        const FakeCommand(command: <String>['git', 'status', '-s']),
+      );
       expect(await releases.hasUncommittedChanges(), isFalse);
     });
 
@@ -365,7 +374,10 @@ void main() {
       processManager.addCommand(
         const FakeCommand(command: <String>['git', 'status', '-s'], exitCode: 127),
       );
-      await expectToolExitLater(releases.hasUncommittedChanges(), contains('could not verify'));
+      await expectToolExitLater(
+        releases.hasUncommittedChanges(),
+        contains('could not verify'),
+      );
     });
 
     test('checkout detaches instead of moving the current branch', () async {

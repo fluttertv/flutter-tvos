@@ -27,60 +27,55 @@ void main() {
     });
 
     test('--from-git with --ref', () {
-      final s = SourceSpec.parse(fromGit: 'https://github.com/foo/gadget.git', ref: 'main');
+      final s = SourceSpec.parse(
+        fromGit: 'https://github.com/foo/gadget.git',
+        ref: 'main',
+      );
       expect(s.mode, FetchMode.git);
       expect(s.ref, 'main');
       expect(s.derivedName, 'gadget');
-      expect(s.gitCloneArgs('/tmp/x'), <String>[
-        'git',
-        'clone',
-        '--depth',
-        '1',
-        '--branch',
-        'main',
-        'https://github.com/foo/gadget.git',
-        '/tmp/x',
-      ]);
+      expect(
+        s.gitCloneArgs('/tmp/x'),
+        <String>[
+          'git', 'clone', '--depth', '1',
+          '--branch', 'main',
+          'https://github.com/foo/gadget.git', '/tmp/x',
+        ],
+      );
     });
 
     test('git clone args without ref omit --branch', () {
-      final s = SourceSpec.parse(fromGit: 'git@github.com:foo/bar/');
+      final s =
+          SourceSpec.parse(fromGit: 'git@github.com:foo/bar/');
       expect(s.derivedName, 'bar');
-      expect(s.gitCloneArgs('/d'), <String>[
-        'git',
-        'clone',
-        '--depth',
-        '1',
-        'git@github.com:foo/bar/',
-        '/d',
-      ]);
+      expect(s.gitCloneArgs('/d'),
+          <String>['git', 'clone', '--depth', '1', 'git@github.com:foo/bar/', '/d']);
     });
 
     test('rejects no source', () {
-      expect(
-        () => SourceSpec.parse(),
-        throwsA(isA<SourceFetchError>().having((e) => e.message, 'm', contains('No source'))),
-      );
+      expect(() => SourceSpec.parse(),
+          throwsA(isA<SourceFetchError>().having((e) => e.message, 'm', contains('No source'))));
     });
 
     test('rejects more than one source', () {
       expect(
         () => SourceSpec.parse(positional: '.', fromPub: 'x'),
-        throwsA(isA<SourceFetchError>().having((e) => e.message, 'm', contains('exactly one'))),
+        throwsA(isA<SourceFetchError>()
+            .having((e) => e.message, 'm', contains('exactly one'))),
       );
     });
 
     test('rejects --ref without --from-git', () {
       expect(
         () => SourceSpec.parse(fromPub: 'x', ref: 'main'),
-        throwsA(
-          isA<SourceFetchError>().having((e) => e.message, 'm', contains('--ref is only valid')),
-        ),
+        throwsA(isA<SourceFetchError>()
+            .having((e) => e.message, 'm', contains('--ref is only valid'))),
       );
     });
 
     test('treats blank/whitespace as unset', () {
-      expect(() => SourceSpec.parse(positional: '   '), throwsA(isA<SourceFetchError>()));
+      expect(() => SourceSpec.parse(positional: '   '),
+          throwsA(isA<SourceFetchError>()));
     });
   });
 
@@ -107,7 +102,8 @@ void main() {
       expect(got.path, dir.path);
 
       await expectLater(
-        f.resolve(SourceSpec.parse(positional: '/nope'), workDir: fs.directory('/w')),
+        f.resolve(SourceSpec.parse(positional: '/nope'),
+            workDir: fs.directory('/w')),
         throwsA(isA<SourceFetchError>()),
       );
     });
@@ -118,12 +114,8 @@ void main() {
       final pm = FakeProcessManager.list(<FakeCommand>[
         FakeCommand(
           command: <String>[
-            'git',
-            'clone',
-            '--depth',
-            '1',
-            'https://github.com/foo/gadget.git',
-            dest,
+            'git', 'clone', '--depth', '1',
+            'https://github.com/foo/gadget.git', dest,
           ],
           onRun: (_) {
             fs.directory(dest).createSync(recursive: true);
@@ -135,7 +127,10 @@ void main() {
         fileSystem: fs,
         processManager: pm,
         logger: logger,
-      ).resolve(SourceSpec.parse(fromGit: 'https://github.com/foo/gadget.git'), workDir: work);
+      ).resolve(
+        SourceSpec.parse(fromGit: 'https://github.com/foo/gadget.git'),
+        workDir: work,
+      );
       expect(fs.path.canonicalize(got.path), fs.path.canonicalize(dest));
       expect(got.existsSync(), isTrue);
       expect(pm, hasNoRemainingExpectations);
@@ -152,14 +147,10 @@ void main() {
         ),
       ]);
       await expectLater(
-        SourceFetcher(
-          fileSystem: fs,
-          processManager: pm,
-          logger: logger,
-        ).resolve(SourceSpec.parse(fromGit: 'https://x/bar.git'), workDir: work),
-        throwsA(
-          isA<SourceFetchError>().having((e) => e.message, 'm', contains('repository not found')),
-        ),
+        SourceFetcher(fileSystem: fs, processManager: pm, logger: logger)
+            .resolve(SourceSpec.parse(fromGit: 'https://x/bar.git'), workDir: work),
+        throwsA(isA<SourceFetchError>()
+            .having((e) => e.message, 'm', contains('repository not found'))),
       );
     });
 
@@ -171,7 +162,8 @@ void main() {
         ..createSync(recursive: true);
       pkg.childFile('pubspec.yaml').writeAsStringSync('name: gadget_ios\n');
       // Real package_config rootUri is relative to the .dart_tool dir.
-      final String rootUri = fs.path.relative(pkg.path, from: fs.path.join(probe, '.dart_tool'));
+      final String rootUri =
+          fs.path.relative(pkg.path, from: fs.path.join(probe, '.dart_tool'));
 
       final pm = FakeProcessManager.list(<FakeCommand>[
         FakeCommand(
@@ -179,12 +171,10 @@ void main() {
           onRun: (_) {
             final Directory dt = fs.directory(fs.path.join(probe, '.dart_tool'))
               ..createSync(recursive: true);
-            dt
-                .childFile('package_config.json')
-                .writeAsStringSync(
-                  '{"configVersion":2,"packages":[{"name":"gadget_ios",'
-                  '"rootUri":"$rootUri"}]}',
-                );
+            dt.childFile('package_config.json').writeAsStringSync(
+              '{"configVersion":2,"packages":[{"name":"gadget_ios",'
+              '"rootUri":"$rootUri"}]}',
+            );
           },
         ),
       ]);
@@ -216,18 +206,10 @@ void main() {
         ),
       ]);
       await expectLater(
-        SourceFetcher(
-          fileSystem: fs,
-          processManager: pm,
-          logger: logger,
-        ).resolve(SourceSpec.parse(fromPub: 'ghost_pkg'), workDir: work),
-        throwsA(
-          isA<SourceFetchError>().having(
-            (e) => e.message,
-            'm',
-            contains('not found in package_config'),
-          ),
-        ),
+        SourceFetcher(fileSystem: fs, processManager: pm, logger: logger)
+            .resolve(SourceSpec.parse(fromPub: 'ghost_pkg'), workDir: work),
+        throwsA(isA<SourceFetchError>()
+            .having((e) => e.message, 'm', contains('not found in package_config'))),
       );
     });
   });

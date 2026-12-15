@@ -188,8 +188,7 @@ final class TvosCodeAssetExtension extends ProtocolExtension {
 
 /// The text code_assets' library check warns with when no validator
 /// recognizes a library for its target, which is every tvOS library.
-const String _unrecognizedLibraryWarning =
-    'No registered validator recognized the file and target.';
+const String _unrecognizedLibraryWarning = 'No registered validator recognized the file and target.';
 
 /// A logger that passes every record on to [target], except code_assets'
 /// "could not validate" warning for a library no validator recognizes, which
@@ -231,7 +230,8 @@ logging.Logger filteringUnrecognizedLibraryWarnings(logging.Logger target) {
 /// device; the alternative is refusing to build.
 Future<IOSCodeConfig> _iosFamilyConfig(Environment environment) async {
   final String sdkRoot =
-      environment.defines[kSdkRoot] ?? await globals.xcode!.sdkLocation(EnvironmentType.physical);
+      environment.defines[kSdkRoot] ??
+      await globals.xcode!.sdkLocation(EnvironmentType.physical);
   return IOSCodeConfig(
     targetVersion: targetIOSVersion,
     targetSdk: getIOSSdk(tvosEnvironmentTypeOf(sdkRoot, environment.fileSystem)),

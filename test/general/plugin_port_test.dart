@@ -85,7 +85,10 @@ flutter:
     testWithoutContext('refuses missing pubspec', () {
       final Directory dir = fs.directory('/p')..createSync();
 
-      expect(() => SourceAnalyzer(fileSystem: fs).analyze(dir), throwsA(isA<PluginSourceError>()));
+      expect(
+        () => SourceAnalyzer(fileSystem: fs).analyze(dir),
+        throwsA(isA<PluginSourceError>()),
+      );
     });
 
     testWithoutContext('detects Objective-C sources', () {
@@ -108,11 +111,7 @@ flutter:
         dartPluginClass: WidgetboxMacOS
 ''');
       dir.childDirectory('macos').childDirectory('Classes').createSync(recursive: true);
-      dir
-          .childDirectory('macos')
-          .childDirectory('Classes')
-          .childFile('WidgetboxPlugin.swift')
-          .writeAsStringSync('// stub');
+      dir.childDirectory('macos').childDirectory('Classes').childFile('WidgetboxPlugin.swift').writeAsStringSync('// stub');
 
       final warnings = <String>[];
       final PluginSource source = SourceAnalyzer(
@@ -150,17 +149,11 @@ flutter:
       expect(pubspec, contains('gadget_platform_interface: ^2.4.0'));
 
       // Podspec
-      final String podspec = outputDir
-          .childDirectory('tvos')
-          .childFile('gadget_tvos.podspec')
-          .readAsStringSync();
+      final String podspec = outputDir.childDirectory('tvos').childFile('gadget_tvos.podspec').readAsStringSync();
       expect(podspec, contains("s.name             = 'gadget_tvos'"));
       expect(podspec, contains(':tvos, '));
-      expect(
-        podspec,
-        isNot(contains("s.dependency 'Flutter'")),
-        reason: 'podspec must not depend on the Flutter pod, which lacks tvOS support',
-      );
+      expect(podspec, isNot(contains("s.dependency 'Flutter'")),
+          reason: 'podspec must not depend on the Flutter pod, which lacks tvOS support');
       expect(podspec, contains('FRAMEWORK_SEARCH_PATHS'));
 
       // Phase 2: the real iOS source from the fixture is copied verbatim.
@@ -182,10 +175,7 @@ flutter:
           .childDirectory('lib')
           .childFile('gadget_tvos.dart')
           .readAsStringSync();
-      expect(
-        dartEntry,
-        contains("import 'package:gadget_platform_interface/gadget_platform_interface.dart'"),
-      );
+      expect(dartEntry, contains("import 'package:gadget_platform_interface/gadget_platform_interface.dart'"));
       expect(dartEntry, contains('base class GadgetIOS extends GadgetPlatform'));
       expect(dartEntry, contains('static void registerWith()'));
 
@@ -259,7 +249,11 @@ flutter:
         logger: BufferLogger.test(),
         licenseHolder: 'Test',
       );
-      scaffolder.scaffold(source: source, outputDirectory: outputDir, overwrite: true);
+      scaffolder.scaffold(
+        source: source,
+        outputDirectory: outputDir,
+        overwrite: true,
+      );
 
       expect(outputDir.childFile('preexisting.txt').existsSync(), isFalse);
       expect(outputDir.childFile('pubspec.yaml').existsSync(), isTrue);
@@ -321,7 +315,10 @@ flutter:
 
     testWithoutContext('copies <platform>/Resources/ when present', () {
       final Directory sourceDir = _createIosPlugin(fs, name: 'gadget_ios');
-      sourceDir.childDirectory('ios').childDirectory('Resources').childFile('Localizable.strings')
+      sourceDir
+          .childDirectory('ios')
+          .childDirectory('Resources')
+          .childFile('Localizable.strings')
         ..parent.createSync(recursive: true)
         ..writeAsStringSync('"key" = "value";');
       sourceDir
@@ -343,10 +340,7 @@ flutter:
       final Directory tvosResources = outputDir.childDirectory('tvos').childDirectory('Resources');
       expect(tvosResources.childFile('Localizable.strings').readAsStringSync(), '"key" = "value";');
       expect(
-        tvosResources
-            .childDirectory('Assets.xcassets')
-            .childFile('Contents.json')
-            .readAsStringSync(),
+        tvosResources.childDirectory('Assets.xcassets').childFile('Contents.json').readAsStringSync(),
         '{"info": {"version": 1}}',
       );
     });
@@ -407,35 +401,30 @@ flutter:
           "import 'package:gadget_ios/src/messages.g.dart';\n"
           'class GadgetIOS extends GadgetPlatform {}\n',
         );
-      sourceDir.childDirectory('lib').childDirectory('src').childFile('messages.g.dart')
+      sourceDir
+          .childDirectory('lib')
+          .childDirectory('src')
+          .childFile('messages.g.dart')
         ..parent.createSync(recursive: true)
         ..writeAsStringSync('// pigeon generated\n');
       final PluginSource source = SourceAnalyzer(fileSystem: fs).analyze(sourceDir);
       final Directory out = fs.directory('/out/gadget_tvos');
 
-      Scaffolder(
-        fileSystem: fs,
-        logger: BufferLogger.test(),
-        licenseHolder: 'T',
-      ).scaffold(source: source, outputDirectory: out);
+      Scaffolder(fileSystem: fs, logger: BufferLogger.test(), licenseHolder: 'T')
+          .scaffold(source: source, outputDirectory: out);
 
       // Entry renamed to <out>.dart; real upstream class preserved.
-      final String entry = out
-          .childDirectory('lib')
-          .childFile('gadget_tvos.dart')
-          .readAsStringSync();
+      final String entry =
+          out.childDirectory('lib').childFile('gadget_tvos.dart').readAsStringSync();
       expect(entry, contains('class GadgetIOS extends GadgetPlatform'));
       // Self-import rewritten to the output package; interface import kept.
       expect(entry, contains('package:gadget_tvos/src/messages.g.dart'));
       expect(entry, isNot(contains('package:gadget_ios/')));
-      expect(entry, contains('package:gadget_platform_interface/gadget_platform_interface.dart'));
+      expect(entry,
+          contains('package:gadget_platform_interface/gadget_platform_interface.dart'));
       // Sub-tree copied verbatim, structure preserved.
       expect(
-        out
-            .childDirectory('lib')
-            .childDirectory('src')
-            .childFile('messages.g.dart')
-            .readAsStringSync(),
+        out.childDirectory('lib').childDirectory('src').childFile('messages.g.dart').readAsStringSync(),
         '// pigeon generated\n',
       );
       // No hand-written guessed stub left behind.
@@ -447,133 +436,133 @@ flutter:
       final PluginSource source = SourceAnalyzer(fileSystem: fs).analyze(sourceDir);
       final Directory out = fs.directory('/out/gadget_tvos');
 
-      Scaffolder(
-        fileSystem: fs,
-        logger: BufferLogger.test(),
-        licenseHolder: 'T',
-      ).scaffold(source: source, outputDirectory: out);
+      Scaffolder(fileSystem: fs, logger: BufferLogger.test(), licenseHolder: 'T')
+          .scaffold(source: source, outputDirectory: out);
 
-      final String entry = out
-          .childDirectory('lib')
-          .childFile('gadget_tvos.dart')
-          .readAsStringSync();
+      final String entry =
+          out.childDirectory('lib').childFile('gadget_tvos.dart').readAsStringSync();
       expect(entry, contains('base class GadgetIOS extends GadgetPlatform'));
       expect(entry, contains('static void registerWith()'));
     });
 
-    testWithoutContext('prunes non-Apple platform Dart from lib/ and scrubs references in '
-        'remaining files (the cross-platform-_plus pattern)', () {
-      // Mirrors a real `connectivity_plus`-style upstream layout: a
-      // single entry file with a conditional export over a Linux
-      // implementation (default) and a web fallback, plus the
-      // implementations themselves and a web-only subdirectory. The
-      // porter should keep only the entry file (with the conditional
-      // export scrubbed), and drop everything that targets
-      // Linux/Web/etc.
-      final Directory sourceDir = _createIosPlugin(fs, name: 'gadget_ios');
-      final Directory lib = sourceDir.childDirectory('lib')..createSync();
-      lib
-          .childFile('gadget_ios.dart')
-          .writeAsStringSync(
-            "import 'package:gadget_platform_interface/gadget_platform_interface.dart';\n"
-            '\n'
-            "export 'src/gadget_linux.dart'\n"
-            "    if (dart.library.js_interop) 'src/gadget_web.dart';\n"
-            '\n'
-            'class Gadget {}\n',
-          );
-      lib.childDirectory('src').childFile('gadget_linux.dart')
-        ..parent.createSync(recursive: true)
-        ..writeAsStringSync("import 'package:nm/nm.dart';\n// linux body\n");
-      lib
-          .childDirectory('src')
-          .childFile('gadget_web.dart')
-          .writeAsStringSync("import 'package:web/web.dart';\n");
-      lib.childDirectory('src').childDirectory('web').childFile('html_impl.dart')
-        ..parent.createSync(recursive: true)
-        ..writeAsStringSync('// web-only helper\n');
-      // An Apple-shared file that must survive the prune untouched.
-      lib
-          .childDirectory('src')
-          .childFile('messages.g.dart')
-          .writeAsStringSync('// pigeon generated\n');
+    testWithoutContext(
+      'prunes non-Apple platform Dart from lib/ and scrubs references in '
+      'remaining files (the cross-platform-_plus pattern)',
+      () {
+        // Mirrors a real `connectivity_plus`-style upstream layout: a
+        // single entry file with a conditional export over a Linux
+        // implementation (default) and a web fallback, plus the
+        // implementations themselves and a web-only subdirectory. The
+        // porter should keep only the entry file (with the conditional
+        // export scrubbed), and drop everything that targets
+        // Linux/Web/etc.
+        final Directory sourceDir = _createIosPlugin(fs, name: 'gadget_ios');
+        final Directory lib = sourceDir.childDirectory('lib')..createSync();
+        lib.childFile('gadget_ios.dart').writeAsStringSync(
+          "import 'package:gadget_platform_interface/gadget_platform_interface.dart';\n"
+          '\n'
+          "export 'src/gadget_linux.dart'\n"
+          "    if (dart.library.js_interop) 'src/gadget_web.dart';\n"
+          '\n'
+          'class Gadget {}\n',
+        );
+        lib.childDirectory('src').childFile('gadget_linux.dart')
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync("import 'package:nm/nm.dart';\n// linux body\n");
+        lib.childDirectory('src').childFile('gadget_web.dart')
+            .writeAsStringSync("import 'package:web/web.dart';\n");
+        lib
+            .childDirectory('src')
+            .childDirectory('web')
+            .childFile('html_impl.dart')
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync('// web-only helper\n');
+        // An Apple-shared file that must survive the prune untouched.
+        lib.childDirectory('src').childFile('messages.g.dart')
+            .writeAsStringSync('// pigeon generated\n');
 
-      final PluginSource source = SourceAnalyzer(fileSystem: fs).analyze(sourceDir);
-      final Directory out = fs.directory('/out/gadget_tvos');
-      final ScaffoldResult result = Scaffolder(
-        fileSystem: fs,
-        logger: BufferLogger.test(),
-        licenseHolder: 'T',
-      ).scaffold(source: source, outputDirectory: out);
+        final PluginSource source =
+            SourceAnalyzer(fileSystem: fs).analyze(sourceDir);
+        final Directory out = fs.directory('/out/gadget_tvos');
+        final ScaffoldResult result =
+            Scaffolder(fileSystem: fs, logger: BufferLogger.test(), licenseHolder: 'T')
+                .scaffold(source: source, outputDirectory: out);
 
-      // Reports what got pruned, source-relative to lib/.
-      expect(
-        result.prunedDartFiles,
-        containsAll(<String>[
-          'src/gadget_linux.dart',
-          'src/gadget_web.dart',
-          'src/web/html_impl.dart',
-        ]),
-      );
-      // Pruned files are not written to the output package.
-      final Directory outLib = out.childDirectory('lib');
-      expect(outLib.childDirectory('src').childFile('gadget_linux.dart').existsSync(), isFalse);
-      expect(outLib.childDirectory('src').childFile('gadget_web.dart').existsSync(), isFalse);
-      expect(outLib.childDirectory('src').childDirectory('web').existsSync(), isFalse);
-      // Apple-shared files survive verbatim.
-      expect(outLib.childDirectory('src').childFile('messages.g.dart').existsSync(), isTrue);
-      // The entry file is kept, renamed, and its conditional export
-      // (which pointed at two now-dropped files) is replaced with the
-      // pruner placeholder so it does not reference missing paths.
-      final String entry = outLib.childFile('gadget_tvos.dart').readAsStringSync();
-      expect(entry, contains('class Gadget'));
-      expect(entry, isNot(contains('gadget_linux.dart')));
-      expect(entry, isNot(contains('gadget_web.dart')));
-      expect(entry, contains('// (pruned by flutter-tvos plugin port'));
-    });
+        // Reports what got pruned, source-relative to lib/.
+        expect(
+          result.prunedDartFiles,
+          containsAll(<String>[
+            'src/gadget_linux.dart',
+            'src/gadget_web.dart',
+            'src/web/html_impl.dart',
+          ]),
+        );
+        // Pruned files are not written to the output package.
+        final Directory outLib = out.childDirectory('lib');
+        expect(outLib.childDirectory('src').childFile('gadget_linux.dart').existsSync(), isFalse);
+        expect(outLib.childDirectory('src').childFile('gadget_web.dart').existsSync(), isFalse);
+        expect(outLib.childDirectory('src').childDirectory('web').existsSync(), isFalse);
+        // Apple-shared files survive verbatim.
+        expect(outLib.childDirectory('src').childFile('messages.g.dart').existsSync(), isTrue);
+        // The entry file is kept, renamed, and its conditional export
+        // (which pointed at two now-dropped files) is replaced with the
+        // pruner placeholder so it does not reference missing paths.
+        final String entry =
+            outLib.childFile('gadget_tvos.dart').readAsStringSync();
+        expect(entry, contains('class Gadget'));
+        expect(entry, isNot(contains('gadget_linux.dart')));
+        expect(entry, isNot(contains('gadget_web.dart')));
+        expect(entry, contains('// (pruned by flutter-tvos plugin port'));
+      },
+    );
 
-    testWithoutContext('pruner matches by platform suffix, not prefix: `_macos.dart` is '
-        'dropped (an impl) but `macos_*.dart` is kept (a data model)', () {
-      // The implementation-file convention upstream `_plus` packages
-      // use is `<base>_<platform>.dart` (e.g. `device_info_plus_macos.dart`).
-      // The pruner matches that *suffix* and drops it. Data classes
-      // named with a *prefix* (e.g. `macos_device_info.dart`) are
-      // plain data — no platform-specific imports — and stay.
-      // Apple-shared `_ios.dart` and `ios_*` both stay.
-      final Directory sourceDir = _createIosPlugin(fs, name: 'gadget_ios');
-      final Directory libSrc = sourceDir.childDirectory('lib').childDirectory('src')
-        ..createSync(recursive: true);
-      libSrc.childFile('gadget_macos.dart').writeAsStringSync('// macos impl\n');
-      libSrc.childFile('gadget_ios.dart').writeAsStringSync('// ios impl\n');
-      final Directory modelDir = libSrc.childDirectory('model')..createSync();
-      modelDir.childFile('macos_device_info.dart').writeAsStringSync('// macos data\n');
-      modelDir.childFile('ios_device_info.dart').writeAsStringSync('// ios data\n');
+    testWithoutContext(
+      'pruner matches by platform suffix, not prefix: `_macos.dart` is '
+      'dropped (an impl) but `macos_*.dart` is kept (a data model)',
+      () {
+        // The implementation-file convention upstream `_plus` packages
+        // use is `<base>_<platform>.dart` (e.g. `device_info_plus_macos.dart`).
+        // The pruner matches that *suffix* and drops it. Data classes
+        // named with a *prefix* (e.g. `macos_device_info.dart`) are
+        // plain data — no platform-specific imports — and stay.
+        // Apple-shared `_ios.dart` and `ios_*` both stay.
+        final Directory sourceDir = _createIosPlugin(fs, name: 'gadget_ios');
+        final Directory libSrc =
+            sourceDir.childDirectory('lib').childDirectory('src')
+              ..createSync(recursive: true);
+        libSrc.childFile('gadget_macos.dart').writeAsStringSync('// macos impl\n');
+        libSrc.childFile('gadget_ios.dart').writeAsStringSync('// ios impl\n');
+        final Directory modelDir = libSrc.childDirectory('model')
+          ..createSync();
+        modelDir.childFile('macos_device_info.dart').writeAsStringSync('// macos data\n');
+        modelDir.childFile('ios_device_info.dart').writeAsStringSync('// ios data\n');
 
-      final PluginSource source = SourceAnalyzer(fileSystem: fs).analyze(sourceDir);
-      final Directory out = fs.directory('/out/gadget_tvos');
-      final ScaffoldResult result = Scaffolder(
-        fileSystem: fs,
-        logger: BufferLogger.test(),
-        licenseHolder: 'T',
-      ).scaffold(source: source, outputDirectory: out);
+        final PluginSource source =
+            SourceAnalyzer(fileSystem: fs).analyze(sourceDir);
+        final Directory out = fs.directory('/out/gadget_tvos');
+        final ScaffoldResult result =
+            Scaffolder(fileSystem: fs, logger: BufferLogger.test(), licenseHolder: 'T')
+                .scaffold(source: source, outputDirectory: out);
 
-      expect(result.prunedDartFiles, contains('src/gadget_macos.dart'));
-      expect(result.prunedDartFiles, isNot(contains('src/gadget_ios.dart')));
-      expect(
-        result.prunedDartFiles,
-        isNot(contains('src/model/macos_device_info.dart')),
-        reason: 'Prefix form is a data class, not a platform impl — keep it.',
-      );
-      expect(result.prunedDartFiles, isNot(contains('src/model/ios_device_info.dart')));
+        expect(result.prunedDartFiles, contains('src/gadget_macos.dart'));
+        expect(result.prunedDartFiles, isNot(contains('src/gadget_ios.dart')));
+        expect(
+          result.prunedDartFiles,
+          isNot(contains('src/model/macos_device_info.dart')),
+          reason:
+              'Prefix form is a data class, not a platform impl — keep it.',
+        );
+        expect(
+          result.prunedDartFiles,
+          isNot(contains('src/model/ios_device_info.dart')),
+        );
 
-      final Directory outSrc = out.childDirectory('lib').childDirectory('src');
-      expect(outSrc.childFile('gadget_macos.dart').existsSync(), isFalse);
-      expect(outSrc.childFile('gadget_ios.dart').existsSync(), isTrue);
-      expect(
-        outSrc.childDirectory('model').childFile('macos_device_info.dart').existsSync(),
-        isTrue,
-      );
-    });
+        final Directory outSrc = out.childDirectory('lib').childDirectory('src');
+        expect(outSrc.childFile('gadget_macos.dart').existsSync(), isFalse);
+        expect(outSrc.childFile('gadget_ios.dart').existsSync(), isTrue);
+        expect(outSrc.childDirectory('model').childFile('macos_device_info.dart').existsSync(), isTrue);
+      },
+    );
   });
 
   group('SourceAnalyzer modern layouts', () {
@@ -605,11 +594,8 @@ flutter:
       final PluginSource s = SourceAnalyzer(fileSystem: fs).analyze(dir);
       expect(s.classesDirectory.path, contains('ios/gadget_ios/Sources/gadget_ios'));
       expect(s.pluginClass, 'GadgetPlugin');
-      expect(
-        s.isMultiTargetSpm,
-        isFalse,
-        reason: 'a lone SwiftPM target is the ordinary single-directory layout',
-      );
+      expect(s.isMultiTargetSpm, isFalse,
+          reason: 'a lone SwiftPM target is the ordinary single-directory layout');
     });
 
     testWithoutContext('resolves sharedDarwinSource under darwin/', () {
@@ -638,7 +624,8 @@ flutter:
         ..writeAsStringSync('import Flutter\n');
 
       final PluginSource s = SourceAnalyzer(fileSystem: fs).analyze(dir);
-      expect(s.classesDirectory.path, contains('darwin/prefsbox_foundation/Sources'));
+      expect(s.classesDirectory.path,
+          contains('darwin/prefsbox_foundation/Sources'));
       expect(s.basePackageName, 'prefsbox');
     });
 
@@ -652,11 +639,13 @@ flutter:
       ios:
         dartPluginClass: FooIOS
 ''');
-      dir.childDirectory('ios').childDirectory('Classes').childFile('FooNativePlugin.swift')
+      dir
+          .childDirectory('ios')
+          .childDirectory('Classes')
+          .childFile('FooNativePlugin.swift')
         ..parent.createSync(recursive: true)
         ..writeAsStringSync(
-          'import Flutter\npublic class FooNativePlugin: NSObject, FlutterPlugin {}\n',
-        );
+            'import Flutter\npublic class FooNativePlugin: NSObject, FlutterPlugin {}\n');
 
       final warnings = <String>[];
       final PluginSource s = SourceAnalyzer(fileSystem: fs, warningSink: warnings.add).analyze(dir);
@@ -678,15 +667,10 @@ flutter:
 ''');
       expect(
         () => SourceAnalyzer(fileSystem: fs).analyze(dir),
-        throwsA(
-          isA<PluginSourceError>()
-              .having((PluginSourceError e) => e.advisory, 'advisory', isTrue)
-              .having(
-                (PluginSourceError e) => e.message,
-                'm',
-                contains('no `some_thing_tvos` package is needed'),
-              ),
-        ),
+        throwsA(isA<PluginSourceError>()
+            .having((PluginSourceError e) => e.advisory, 'advisory', isTrue)
+            .having((PluginSourceError e) => e.message, 'm',
+                contains('no `some_thing_tvos` package is needed'))),
       );
     });
 
@@ -700,13 +684,12 @@ flutter:
       ios:
         pluginClass: GadgetPlugin
 ''');
-      final Directory spm =
-          dir
-              .childDirectory('ios')
-              .childDirectory('gadget_ios')
-              .childDirectory('Sources')
-              .childDirectory('gadget_ios')
-            ..createSync(recursive: true);
+      final Directory spm = dir
+          .childDirectory('ios')
+          .childDirectory('gadget_ios')
+          .childDirectory('Sources')
+          .childDirectory('gadget_ios')
+        ..createSync(recursive: true);
       spm.childFile('GadgetPlugin.swift').writeAsStringSync('import Flutter\n');
       // A stray Package.swift inside the resolved sources dir must be
       // filtered out by the scaffolder, not copied into Classes/.
@@ -714,19 +697,13 @@ flutter:
       final PluginSource source = SourceAnalyzer(fileSystem: fs).analyze(dir);
       final Directory out = fs.directory('/out/gadget_tvos');
 
-      Scaffolder(
-        fileSystem: fs,
-        logger: BufferLogger.test(),
-        licenseHolder: 'T',
-      ).scaffold(source: source, outputDirectory: out);
+      Scaffolder(fileSystem: fs, logger: BufferLogger.test(), licenseHolder: 'T')
+          .scaffold(source: source, outputDirectory: out);
 
       final Directory tvosClasses = out.childDirectory('tvos').childDirectory('Classes');
       expect(tvosClasses.childFile('GadgetPlugin.swift').existsSync(), isTrue);
-      expect(
-        tvosClasses.childFile('Package.swift').existsSync(),
-        isFalse,
-        reason: 'SPM manifest must not be copied into Classes/',
-      );
+      expect(tvosClasses.childFile('Package.swift').existsSync(), isFalse,
+          reason: 'SPM manifest must not be copied into Classes/');
     });
 
     testWithoutContext('strips federated Apple impl suffixes for the output name', () {
@@ -774,20 +751,15 @@ flutter:
         return dir;
       }
 
-      final PluginSource pinned = SourceAnalyzer(
-        fileSystem: fs,
-      ).analyze(mk('  thing_platform_interface: ^3.1.0'));
+      final PluginSource pinned =
+          SourceAnalyzer(fileSystem: fs).analyze(mk('  thing_platform_interface: ^3.1.0'));
       expect(pinned.platformInterfaceConstraint, '^3.1.0');
 
       fs.directory('/pi').deleteSync(recursive: true);
-      final PluginSource none = SourceAnalyzer(
-        fileSystem: fs,
-      ).analyze(mk('  thing_platform_interface:\n    git: https://x/y.git'));
-      expect(
-        none.platformInterfaceConstraint,
-        isNull,
-        reason: 'non-string constraint → null → template uses `any`',
-      );
+      final PluginSource none = SourceAnalyzer(fileSystem: fs)
+          .analyze(mk('  thing_platform_interface:\n    git: https://x/y.git'));
+      expect(none.platformInterfaceConstraint, isNull,
+          reason: 'non-string constraint → null → template uses `any`');
     });
 
     testWithoutContext('range constraints are quoted in the generated pubspec', () {
@@ -807,18 +779,12 @@ flutter:
         ..writeAsStringSync('import Flutter\n');
       final PluginSource source = SourceAnalyzer(fileSystem: fs).analyze(dir);
       final Directory out = fs.directory('/out/dbbox_tvos');
-      Scaffolder(
-        fileSystem: fs,
-        logger: BufferLogger.test(),
-        licenseHolder: 'T',
-      ).scaffold(source: source, outputDirectory: out);
+      Scaffolder(fileSystem: fs, logger: BufferLogger.test(), licenseHolder: 'T')
+          .scaffold(source: source, outputDirectory: out);
 
       final String pubspec = out.childFile('pubspec.yaml').readAsStringSync();
-      expect(
-        pubspec,
-        contains('dbbox_platform_interface: ">=2.4.0 <3.0.0"'),
-        reason: 'range constraint must be quoted or YAML parsing fails',
-      );
+      expect(pubspec, contains('dbbox_platform_interface: ">=2.4.0 <3.0.0"'),
+          reason: 'range constraint must be quoted or YAML parsing fails');
     });
 
     testWithoutContext('FFI source → generic buildable native federated skeleton', () {
@@ -853,7 +819,10 @@ flutter:
 
       // Dart: federated subclass that compiles (inherits the interface's
       // throwing defaults). No hand-written implementation in the CLI.
-      final String dart = out.childDirectory('lib').childFile('acme_tvos.dart').readAsStringSync();
+      final String dart = out
+          .childDirectory('lib')
+          .childFile('acme_tvos.dart')
+          .readAsStringSync();
       expect(dart, contains('AcmeTvos extends AcmePlatform'));
       expect(dart, contains('AcmePlatform.instance = AcmeTvos()'));
       expect(dart, isNot(contains('invokeMethod')));
@@ -874,7 +843,8 @@ flutter:
       expect(pubspec, contains('pluginClass: AcmePlugin'));
       expect(pubspec, contains('dartPluginClass: AcmeTvos'));
 
-      final String report = out.childFile('PORTING_REPORT.md').readAsStringSync();
+      final String report =
+          out.childFile('PORTING_REPORT.md').readAsStringSync();
       expect(report, contains('native federated'));
       expect(report, contains('BUILDABLE SKELETON'));
       expect(report, contains('plugins/packages/acme_tvos'));
@@ -893,7 +863,8 @@ flutter:
       );
     });
 
-    testWithoutContext('modular multi-target SwiftPM: copies every sibling target, drops macOS, '
+    testWithoutContext(
+        'modular multi-target SwiftPM: copies every sibling target, drops macOS, '
         'preserves structure, collapses into one module', () {
       // Synthetic fixture mirroring the modern flutter/packages modular
       // SwiftPM layout (a Swift API target + Objective-C `_objc` core +
@@ -922,13 +893,18 @@ flutter:
           .childDirectory('darwin')
           .childDirectory('gizmo_avfoundation')
           .childDirectory('Sources');
-      dir.childDirectory('darwin').childDirectory('gizmo_avfoundation').childFile('Package.swift')
+      dir
+          .childDirectory('darwin')
+          .childDirectory('gizmo_avfoundation')
+          .childFile('Package.swift')
         ..parent.createSync(recursive: true)
         ..writeAsStringSync('// swift-tools-version: 5.9\n');
 
       // Swift API target: branches on os(iOS)/os(macOS) and pulls the
       // ObjC core in via a `canImport` module guard.
-      sources.childDirectory('gizmo_avfoundation').childFile('GizmoPlugin.swift')
+      sources
+          .childDirectory('gizmo_avfoundation')
+          .childFile('GizmoPlugin.swift')
         ..parent.createSync(recursive: true)
         ..writeAsStringSync('''
 import Foundation
@@ -976,14 +952,17 @@ final class GizmoPlugin: NSObject {
         ..writeAsStringSync('@import Foundation;\n@interface GizmoCore : NSObject\n@end\n');
       // iOS platform target: reaches the ObjC core via a cross-target
       // relative path that only resolves if structure is preserved.
-      sources.childDirectory('gizmo_avfoundation_ios').childFile('GizmoView.m')
+      sources
+          .childDirectory('gizmo_avfoundation_ios')
+          .childFile('GizmoView.m')
         ..parent.createSync(recursive: true)
         ..writeAsStringSync(
-          '#import "../gizmo_avfoundation_objc/include/gizmo_avfoundation_objc/GizmoCore.h"\n'
-          '@import UIKit;\n',
-        );
+            '#import "../gizmo_avfoundation_objc/include/gizmo_avfoundation_objc/GizmoCore.h"\n'
+            '@import UIKit;\n');
       // macOS platform target: AppKit — must be dropped for tvOS.
-      sources.childDirectory('gizmo_avfoundation_macos').childFile('GizmoViewMac.m')
+      sources
+          .childDirectory('gizmo_avfoundation_macos')
+          .childFile('GizmoViewMac.m')
         ..parent.createSync(recursive: true)
         ..writeAsStringSync('@import Cocoa;\n');
 
@@ -993,13 +972,11 @@ final class GizmoPlugin: NSObject {
       expect(s.pluginClass, 'GizmoPlugin');
 
       final Directory out = fs.directory('/out/gizmo_tvos');
-      Scaffolder(
-        fileSystem: fs,
-        logger: BufferLogger.test(),
-        licenseHolder: 'T',
-      ).scaffold(source: s, outputDirectory: out);
+      Scaffolder(fileSystem: fs, logger: BufferLogger.test(), licenseHolder: 'T')
+          .scaffold(source: s, outputDirectory: out);
 
-      final Directory classes = out.childDirectory('tvos').childDirectory('Classes');
+      final Directory classes =
+          out.childDirectory('tvos').childDirectory('Classes');
 
       // Every kept target copied, internal structure preserved.
       final String swift = classes
@@ -1026,7 +1003,8 @@ final class GizmoPlugin: NSObject {
           .readAsStringSync();
 
       // macOS-only target dropped — tvOS uses the iOS sibling.
-      expect(classes.childDirectory('gizmo_avfoundation_macos').existsSync(), isFalse);
+      expect(classes.childDirectory('gizmo_avfoundation_macos').existsSync(),
+          isFalse);
       expect(s.spmSourcesRoot, isNotNull);
 
       // Swift: os(iOS) widened to tvOS; the canImport guard is kept (it
@@ -1043,8 +1021,7 @@ final class GizmoPlugin: NSObject {
       expect(
         view,
         contains(
-          '#import "../gizmo_avfoundation_objc/include/gizmo_avfoundation_objc/GizmoCore.h"',
-        ),
+            '#import "../gizmo_avfoundation_objc/include/gizmo_avfoundation_objc/GizmoCore.h"'),
       );
 
       // Podspec collapses the targets into one module the way the
@@ -1054,7 +1031,8 @@ final class GizmoPlugin: NSObject {
           .childFile('gizmo_tvos.podspec')
           .readAsStringSync();
       expect(podspec, contains("s.source_files     = 'Classes/**/*.{h,m,mm,swift}'"));
-      expect(podspec, contains("s.public_header_files = 'Classes/**/include/**/*.h'"));
+      expect(
+          podspec, contains("s.public_header_files = 'Classes/**/include/**/*.h'"));
       expect(podspec, contains("'DEFINES_MODULE' => 'YES'"));
     });
   });

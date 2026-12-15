@@ -22,14 +22,15 @@ import 'porting_result.dart';
 ///     are found by brace tracking from the condition's opening `{`.
 class ObjcPorter {
   ObjcPorter({List<ApiPattern> database = compatibilityDatabase})
-    : _patterns = <_CompiledPattern>[
-        for (final ApiPattern p in database) _CompiledPattern(p, RegExp(p.pattern)),
-      ],
-      _bannedFrameworks = <String, ApiPattern>{
-        for (final ApiPattern p in database)
-          for (final String imp in p.stripSwiftImports)
-            if (imp.startsWith('import ')) imp.substring(7).trim(): p,
-      };
+      : _patterns = <_CompiledPattern>[
+          for (final ApiPattern p in database)
+            _CompiledPattern(p, RegExp(p.pattern)),
+        ],
+        _bannedFrameworks = <String, ApiPattern>{
+          for (final ApiPattern p in database)
+            for (final String imp in p.stripSwiftImports)
+              if (imp.startsWith('import ')) imp.substring(7).trim(): p,
+        };
 
   final List<_CompiledPattern> _patterns;
 
@@ -37,21 +38,25 @@ class ObjcPorter {
   /// `#import <WebKit/WebKit.h>` is attributed to the right report entry.
   final Map<String, ApiPattern> _bannedFrameworks;
 
-  static final RegExp _methodA = RegExp(r'@"([^"]+)"\s*\]?\s*isEqualToString:');
+  static final RegExp _methodA =
+      RegExp(r'@"([^"]+)"\s*\]?\s*isEqualToString:');
   static final RegExp _methodB = RegExp(r'isEqualToString:\s*@"([^"]+)"');
   static final RegExp _objcAngleImport = RegExp(r'^#import\s*<([A-Za-z0-9_]+)/');
   static final RegExp _objcModuleImport = RegExp(r'^@import\s+([A-Za-z0-9_]+)');
   static final RegExp _targetOsIos = RegExp(r'\bTARGET_OS_IOS\b');
 
   /// `@available(iOS 14.0, *)` — group 1 is the platform list.
-  static final RegExp _objcAtAvail = RegExp(r'@available\s*\(([^)]*)\)');
+  static final RegExp _objcAtAvail =
+      RegExp(r'@available\s*\(([^)]*)\)');
 
   /// `iOS <version>` inside an `@available(...)` clause.
-  static final RegExp _objcAtAvailIos = RegExp(r'(?<![A-Za-z])iOS (\d+(?:\.\d+)*)');
+  static final RegExp _objcAtAvailIos =
+      RegExp(r'(?<![A-Za-z])iOS (\d+(?:\.\d+)*)');
 
   /// `ios(14)` / `ios(14.0)` inside `API_AVAILABLE(...)` / `NS_AVAILABLE`
   /// macros. Group 1 is the version.
-  static final RegExp _objcApiIos = RegExp(r'\bios\((\d+(?:\.\d+)?)\)');
+  static final RegExp _objcApiIos =
+      RegExp(r'\bios\((\d+(?:\.\d+)?)\)');
 
   /// Transforms [source]. [fileRelativePath] is recorded into each finding
   /// so the report can point at the issue in the OUTPUT package, e.g.
@@ -92,7 +97,10 @@ class ObjcPorter {
           lines[i].contains('TARGET_OS_TV')) {
         continue;
       }
-      out[i] = lines[i].replaceAll(_targetOsIos, '(TARGET_OS_IOS || TARGET_OS_TV)');
+      out[i] = lines[i].replaceAll(
+        _targetOsIos,
+        '(TARGET_OS_IOS || TARGET_OS_TV)',
+      );
     }
 
     // Pass 1c — widen Objective-C availability annotations to also cover
@@ -123,7 +131,9 @@ class ObjcPorter {
           return '@available(${inner.replaceFirst(ios.group(0)!, '${ios.group(0)!}, tvOS ${ios.group(1)!}')})';
         });
       }
-      if (line.contains('_AVAILABLE(') && _objcApiIos.hasMatch(line) && !line.contains('tvos(')) {
+      if (line.contains('_AVAILABLE(') &&
+          _objcApiIos.hasMatch(line) &&
+          !line.contains('tvos(')) {
         line = line.replaceFirstMapped(
           _objcApiIos,
           (Match m) => '${m.group(0)!}, tvos(${m.group(1)!})',
@@ -149,19 +159,18 @@ class ObjcPorter {
       if (owner == null) {
         continue;
       }
-      out[i] = '// ${lines[i]}  // removed by `flutter-tvos plugin port` (tvOS-incompatible)';
+      out[i] =
+          '// ${lines[i]}  // removed by `flutter-tvos plugin port` (tvOS-incompatible)';
       strippedImports.add(trimmed);
-      findings.add(
-        PortingFinding(
-          fileRelativePath: fileRelativePath,
-          line: i + 1,
-          column: 1,
-          matchedText: trimmed,
-          pattern: owner,
-          enclosingMethod: null,
-          action: FindingAction.importStripped,
-        ),
-      );
+      findings.add(PortingFinding(
+        fileRelativePath: fileRelativePath,
+        line: i + 1,
+        column: 1,
+        matchedText: trimmed,
+        pattern: owner,
+        enclosingMethod: null,
+        action: FindingAction.importStripped,
+      ));
     }
 
     // Pass 3 — API pattern scan over non-import lines.
@@ -185,47 +194,41 @@ class ObjcPorter {
             final String? method = methodAt[i];
             if (method != null) {
               stubbed.add(method);
-              findings.add(
-                PortingFinding(
-                  fileRelativePath: fileRelativePath,
-                  line: i + 1,
-                  column: line.indexOf(m.group(0)!) + 1,
-                  matchedText: m.group(0)!,
-                  pattern: cp.entry,
-                  enclosingMethod: method,
-                  action: FindingAction.stubbedMethod,
-                ),
-              );
-            } else {
-              // Type / top-level use: record it; its enclosing construct
-              // is wrapped in `#if !TARGET_OS_TV` in Pass 5 so the rest
-              // of the package compiles, feature disabled on tvOS.
-              disableAnchors.putIfAbsent(i, () => cp.entry.name);
-              findings.add(
-                PortingFinding(
-                  fileRelativePath: fileRelativePath,
-                  line: i + 1,
-                  column: line.indexOf(m.group(0)!) + 1,
-                  matchedText: m.group(0)!,
-                  pattern: cp.entry,
-                  enclosingMethod: null,
-                  action: FindingAction.disabledOnTvos,
-                ),
-              );
-            }
-          case Severity.partial:
-          case Severity.info:
-            findings.add(
-              PortingFinding(
+              findings.add(PortingFinding(
                 fileRelativePath: fileRelativePath,
                 line: i + 1,
                 column: line.indexOf(m.group(0)!) + 1,
                 matchedText: m.group(0)!,
                 pattern: cp.entry,
-                enclosingMethod: methodAt[i],
-                action: FindingAction.flagged,
-              ),
-            );
+                enclosingMethod: method,
+                action: FindingAction.stubbedMethod,
+              ));
+            } else {
+              // Type / top-level use: record it; its enclosing construct
+              // is wrapped in `#if !TARGET_OS_TV` in Pass 5 so the rest
+              // of the package compiles, feature disabled on tvOS.
+              disableAnchors.putIfAbsent(i, () => cp.entry.name);
+              findings.add(PortingFinding(
+                fileRelativePath: fileRelativePath,
+                line: i + 1,
+                column: line.indexOf(m.group(0)!) + 1,
+                matchedText: m.group(0)!,
+                pattern: cp.entry,
+                enclosingMethod: null,
+                action: FindingAction.disabledOnTvos,
+              ));
+            }
+          case Severity.partial:
+          case Severity.info:
+            findings.add(PortingFinding(
+              fileRelativePath: fileRelativePath,
+              line: i + 1,
+              column: line.indexOf(m.group(0)!) + 1,
+              matchedText: m.group(0)!,
+              pattern: cp.entry,
+              enclosingMethod: methodAt[i],
+              action: FindingAction.flagged,
+            ));
         }
       }
     }
@@ -241,7 +244,10 @@ class ObjcPorter {
       var indent = '  ';
       for (int i = first; i <= last; i++) {
         if (lines[i].trim().isNotEmpty) {
-          indent = lines[i].substring(0, lines[i].length - lines[i].trimLeft().length);
+          indent = lines[i].substring(
+            0,
+            lines[i].length - lines[i].trimLeft().length,
+          );
           break;
         }
       }
@@ -351,13 +357,18 @@ class ObjcPorter {
   }
 
   static final RegExp _objcMethodDecl = RegExp(r'^[-+]\s*\(');
-  static final RegExp _objcImpl = RegExp(r'^@(implementation|interface|protocol)\b');
+  static final RegExp _objcImpl =
+      RegExp(r'^@(implementation|interface|protocol)\b');
 
   /// Wraps the enclosing construct of every type-level unsupported use
   /// in `#if !TARGET_OS_TV` / `#endif` so the package still compiles on
   /// tvOS with that construct disabled. Best-effort and brace-shallow;
   /// every region is recorded in the port summary.
-  List<String> _disableTvosRegions(List<String> out, List<String> orig, Map<int, String> anchors) {
+  List<String> _disableTvosRegions(
+    List<String> out,
+    List<String> orig,
+    Map<int, String> anchors,
+  ) {
     final ranges = <List<int>>[];
     final namesByStart = <int, Set<String>>{};
     for (final MapEntry<int, String> e in anchors.entries) {
@@ -372,9 +383,8 @@ class ObjcPorter {
         if (r[1] > merged.last[1]) {
           merged.last[1] = r[1];
         }
-        (namesByStart[merged.last[0]] ??= <String>{}).addAll(
-          namesByStart[r[0]] ?? const <String>{},
-        );
+        (namesByStart[merged.last[0]] ??= <String>{})
+            .addAll(namesByStart[r[0]] ?? const <String>{});
       } else {
         merged.add(<int>[r[0], r[1]]);
       }
@@ -384,14 +394,14 @@ class ObjcPorter {
     for (var i = 0; i < out.length; i++) {
       if (ri < merged.length && i == merged[ri][0]) {
         final int end = merged[ri][1];
-        final String names = (namesByStart[merged[ri][0]]?.toList()?..sort())?.join(', ') ?? '';
+        final String names =
+            (namesByStart[merged[ri][0]]?.toList()?..sort())?.join(', ') ?? '';
         result.add('#if !TARGET_OS_TV');
         for (var j = i; j <= end && j < out.length; j++) {
           result.add(out[j]);
         }
         result.add(
-          '#endif  // flutter-tvos plugin port: disabled on tvOS ($names) — see PORTING_REPORT.md',
-        );
+            '#endif  // flutter-tvos plugin port: disabled on tvOS ($names) — see PORTING_REPORT.md');
         i = end;
         ri++;
         continue;

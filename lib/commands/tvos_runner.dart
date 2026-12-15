@@ -35,7 +35,8 @@ Future<void> renderTvosRunner({
     'tvos.tmpl',
   );
   final Directory templateDir = fileSystem.directory(tvosTemplatePath);
-  final Directory targetDir = fileSystem.directory(projectDirPath).childDirectory('tvos');
+  final Directory targetDir =
+      fileSystem.directory(projectDirPath).childDirectory('tvos');
   if (!templateDir.existsSync()) {
     return;
   }
@@ -58,7 +59,8 @@ Future<void> renderTvosRunner({
     return;
   }
 
-  final String tvosIdentifier = CreateBase.createUTIIdentifier(organization, name);
+  final String tvosIdentifier =
+      CreateBase.createUTIIdentifier(organization, name);
   logger.printStatus('Generating tvOS runner...');
   final template = Template(
     templateDir,
@@ -70,7 +72,8 @@ Future<void> renderTvosRunner({
   template.render(targetDir, <String, Object>{
     'organization': organization,
     'projectName': name,
-    'titleCaseProjectName': name.substring(0, 1).toUpperCase() + name.substring(1),
+    'titleCaseProjectName':
+        name.substring(0, 1).toUpperCase() + name.substring(1),
     'tvosIdentifier': tvosIdentifier,
     'withRootModule': true,
     'withPlatformChannelPluginHook': true,
@@ -83,7 +86,8 @@ Future<void> renderTvosRunner({
     'pluginClass': 'DummyPlugin',
     'pluginClassSnakeCase': 'dummy_plugin',
     'pluginProjectName': 'dummy_plugin',
-    'hasTvosDevelopmentTeam': developmentTeam != null && developmentTeam.isNotEmpty,
+    'hasTvosDevelopmentTeam':
+        developmentTeam != null && developmentTeam.isNotEmpty,
     'tvosDevelopmentTeam': developmentTeam ?? '',
   });
   final File podfileSrc = templateDir.childFile('Podfile');

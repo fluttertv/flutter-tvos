@@ -46,7 +46,11 @@ class TvosRelease {
     if (match == null) {
       return null;
     }
-    return TvosRelease(tag: trimmed, flutterVersion: match.group(1)!, toolVersion: match.group(2)!);
+    return TvosRelease(
+      tag: trimmed,
+      flutterVersion: match.group(1)!,
+      toolVersion: match.group(2)!,
+    );
   }
 
   /// One entry per Flutter version, keeping the first occurrence of each.
@@ -66,11 +70,16 @@ class TvosRelease {
     return result;
   }
 
-  TvosRelease withHash(String hash) =>
-      TvosRelease(tag: tag, flutterVersion: flutterVersion, toolVersion: toolVersion, hash: hash);
+  TvosRelease withHash(String hash) => TvosRelease(
+    tag: tag,
+    flutterVersion: flutterVersion,
+    toolVersion: toolVersion,
+    hash: hash,
+  );
 
   @override
-  bool operator ==(Object other) => other is TvosRelease && other.tag == tag && other.hash == hash;
+  bool operator ==(Object other) =>
+      other is TvosRelease && other.tag == tag && other.hash == hash;
 
   @override
   int get hashCode => Object.hash(tag, hash);
@@ -141,11 +150,12 @@ class TvosReleases {
         // that was later re-pointed would silently stay on the withdrawn
         // commit while being told they are on the tag. This checkout hits that
         // rejection today, on v1.0.0.
-        await _git.run(
-          <String>['git', 'fetch', '--tags', '--force'],
-          throwOnError: true,
-          workingDirectory: workingDirectory,
-        );
+        await _git.run(<String>[
+          'git',
+          'fetch',
+          '--tags',
+          '--force',
+        ], throwOnError: true, workingDirectory: workingDirectory);
       } on ProcessException catch (e) {
         if (requireFetch) {
           throwToolExit(
@@ -166,11 +176,12 @@ class TvosReleases {
 
     RunResult result;
     try {
-      result = await _git.run(
-        <String>['git', 'tag', '-l', '--sort=-v:refname'],
-        throwOnError: true,
-        workingDirectory: workingDirectory,
-      );
+      result = await _git.run(<String>[
+        'git',
+        'tag',
+        '-l',
+        '--sort=-v:refname',
+      ], throwOnError: true, workingDirectory: workingDirectory);
     } on ProcessException catch (e) {
       // Without this the exception escapes as an "Oops; flutter has exited
       // unexpectedly" crash report inviting a bug against flutter/flutter,
@@ -204,7 +215,9 @@ class TvosReleases {
 
     TvosRelease? match;
     for (final release in releases) {
-      final hit = selectorIsTag ? release.tag == wanted : release.flutterVersion == wanted;
+      final hit = selectorIsTag
+          ? release.tag == wanted
+          : release.flutterVersion == wanted;
       if (hit) {
         // The list is newest-first, so the first hit for a bare version is its
         // newest tool release.
@@ -214,9 +227,9 @@ class TvosReleases {
     }
 
     if (match == null) {
-      final String available = TvosRelease.collapseToNewestPerFlutterVersion(
-        releases,
-      ).map((TvosRelease r) => '  ${r.flutterVersion}').join('\n');
+      final String available = TvosRelease.collapseToNewestPerFlutterVersion(releases)
+          .map((TvosRelease r) => '  ${r.flutterVersion}')
+          .join('\n');
       throwToolExit(
         'No flutter-tvos release matches "$selector".\n\n'
         '${available.isEmpty ? 'No releases are known locally. Check your network connection.' : 'Available versions:\n$available'}',
@@ -231,11 +244,12 @@ class TvosReleases {
     String hash;
     String? tag;
     try {
-      final RunResult head = await _git.run(
-        <String>['git', 'rev-parse', '--verify', 'HEAD'],
-        throwOnError: true,
-        workingDirectory: workingDirectory,
-      );
+      final RunResult head = await _git.run(<String>[
+        'git',
+        'rev-parse',
+        '--verify',
+        'HEAD',
+      ], throwOnError: true, workingDirectory: workingDirectory);
       hash = head.stdout.trim();
     } on ProcessException catch (e) {
       throwToolExit(
@@ -245,11 +259,13 @@ class TvosReleases {
     }
 
     try {
-      final RunResult described = await _git.run(
-        <String>['git', 'describe', '--tags', '--exact-match', 'HEAD'],
-        throwOnError: true,
-        workingDirectory: workingDirectory,
-      );
+      final RunResult described = await _git.run(<String>[
+        'git',
+        'describe',
+        '--tags',
+        '--exact-match',
+        'HEAD',
+      ], throwOnError: true, workingDirectory: workingDirectory);
       tag = described.stdout.trim();
     } on ProcessException {
       // Not on a tag — a development checkout. Not an error.
@@ -258,11 +274,13 @@ class TvosReleases {
 
     String? branch;
     try {
-      final RunResult symbolic = await _git.run(
-        <String>['git', 'symbolic-ref', '-q', '--short', 'HEAD'],
-        throwOnError: true,
-        workingDirectory: workingDirectory,
-      );
+      final RunResult symbolic = await _git.run(<String>[
+        'git',
+        'symbolic-ref',
+        '-q',
+        '--short',
+        'HEAD',
+      ], throwOnError: true, workingDirectory: workingDirectory);
       branch = symbolic.stdout.trim();
       if (branch.isEmpty) {
         branch = null;
@@ -281,11 +299,11 @@ class TvosReleases {
     // so if we
     // cannot determine the tree's status we must not report it clean.
     try {
-      final RunResult result = await _git.run(
-        <String>['git', 'status', '-s'],
-        throwOnError: true,
-        workingDirectory: workingDirectory,
-      );
+      final RunResult result = await _git.run(<String>[
+        'git',
+        'status',
+        '-s',
+      ], throwOnError: true, workingDirectory: workingDirectory);
       return result.stdout.trim().isNotEmpty;
     } on ProcessException catch (e) {
       throwToolExit(
@@ -308,11 +326,13 @@ class TvosReleases {
   /// `downgrade` need it even though `upgrade` has always used `reset --hard`.
   Future<void> checkout(String hash) async {
     try {
-      await _git.run(
-        <String>['git', 'checkout', '--force', '--detach', hash],
-        throwOnError: true,
-        workingDirectory: workingDirectory,
-      );
+      await _git.run(<String>[
+        'git',
+        'checkout',
+        '--force',
+        '--detach',
+        hash,
+      ], throwOnError: true, workingDirectory: workingDirectory);
     } on ProcessException catch (e) {
       throwToolExit(
         'Could not switch the flutter-tvos checkout in $workingDirectory to '
@@ -329,11 +349,11 @@ class TvosReleases {
   /// second `list()` and its `git fetch`.
   Future<String> peelToCommit(String tag) async {
     try {
-      final RunResult result = await _git.run(
-        <String>['git', 'rev-parse', '$tag^{commit}'],
-        throwOnError: true,
-        workingDirectory: workingDirectory,
-      );
+      final RunResult result = await _git.run(<String>[
+        'git',
+        'rev-parse',
+        '$tag^{commit}',
+      ], throwOnError: true, workingDirectory: workingDirectory);
       return result.stdout.trim();
     } on ProcessException catch (e) {
       throwToolExit('Could not resolve the commit for $tag.\n${e.message}');

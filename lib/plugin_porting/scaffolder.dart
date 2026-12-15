@@ -28,9 +28,12 @@ import 'templates.dart' as tmpl;
 /// Phase 3+ adds a transformer pass that scans the copied sources for
 /// iOS-only API references and stubs the matching method handlers.
 class Scaffolder {
-  Scaffolder({required FileSystem fileSystem, required Logger logger, required this.licenseHolder})
-    : _fs = fileSystem,
-      _log = logger;
+  Scaffolder({
+    required FileSystem fileSystem,
+    required Logger logger,
+    required this.licenseHolder,
+  }) : _fs = fileSystem,
+       _log = logger;
 
   final FileSystem _fs;
   final Logger _log;
@@ -65,10 +68,8 @@ class Scaffolder {
     // (Swift method channel over the platform interface) instead of
     // copying an FFI implementation the tvOS toolchain can't build.
     if (source.ffiNativeAssets) {
-      final Map<String, String> files = const NativeSkeleton().files(
-        source: source,
-        licenseHolder: licenseHolder,
-      );
+      final Map<String, String> files = const NativeSkeleton()
+          .files(source: source, licenseHolder: licenseHolder);
       final written = <String>[];
       String? reportPath;
       for (final MapEntry<String, String> e in files.entries) {
@@ -113,7 +114,10 @@ class Scaffolder {
         path: outputDirectory.childFile('analysis_options.yaml').path,
         contents: tmpl.renderAnalysisOptions(),
       ),
-      _Plan(path: outputDirectory.childFile('.gitignore').path, contents: tmpl.renderGitignore()),
+      _Plan(
+        path: outputDirectory.childFile('.gitignore').path,
+        contents: tmpl.renderGitignore(),
+      ),
       _Plan(
         path: outputDirectory
             .childDirectory('test')
@@ -154,7 +158,12 @@ class Scaffolder {
     // not compile. Falls back to the templated stub when the source has
     // no Dart `lib/` (rare).
     final prunedDartFiles = <String>[];
-    plan.addAll(_dartLibPlans(source, outputDirectory, licenseHolder, prunedDartFiles));
+    plan.addAll(_dartLibPlans(
+      source,
+      outputDirectory,
+      licenseHolder,
+      prunedDartFiles,
+    ));
 
     // Native sources from the source plugin's <platform>/Classes/ go into
     // the output's tvos/Classes/. Swift files run through [SwiftPorter] and
@@ -162,9 +171,7 @@ class Scaffolder {
     // stripped, unsupported method handlers stubbed). Anything else is
     // copied verbatim. Falls back to the Phase-1 stub when the source has
     // no native files at all.
-    final Directory tvosClassesDir = outputDirectory
-        .childDirectory('tvos')
-        .childDirectory('Classes');
+    final Directory tvosClassesDir = outputDirectory.childDirectory('tvos').childDirectory('Classes');
     final List<_NativeCopy> allNative = _collectNativeCopies(source, tvosClassesDir);
     const swiftExt = <String>{'.swift'};
     const objcExt = <String>{'.h', '.m', '.mm'};
@@ -185,30 +192,30 @@ class Scaffolder {
       if (!isSwift && !isObjc) {
         continue;
       }
-      final String relInPackage = _fs.path.relative(c.destinationPath, from: outputDirectory.path);
+      final String relInPackage =
+          _fs.path.relative(c.destinationPath, from: outputDirectory.path);
       final String src = c.source.readAsStringSync();
       final PortingResult r = isSwift
           ? swiftPorter.port(src, fileRelativePath: relInPackage)
           : objcPorter.port(src, fileRelativePath: relInPackage);
       portResults.add(r);
-      portedFiles.add(_PortedFile(destinationPath: c.destinationPath, contents: r.transformed));
+      portedFiles.add(_PortedFile(
+        destinationPath: c.destinationPath,
+        contents: r.transformed,
+      ));
     }
 
     if (allNative.isEmpty) {
       // No copyable sources — emit the Phase-1 stubs so the package still
       // builds and the user has something to paste their iOS code into.
-      plan.add(
-        _Plan(
-          path: tvosClassesDir.childFile('${source.pluginClass}.swift').path,
-          contents: tmpl.renderSwiftStub(source: source, licenseHolder: licenseHolder),
-        ),
-      );
-      plan.add(
-        _Plan(
-          path: tvosClassesDir.childFile('${source.pluginClass}-Bridging-Header.h').path,
-          contents: tmpl.renderBridgingHeader(source: source, licenseHolder: licenseHolder),
-        ),
-      );
+      plan.add(_Plan(
+        path: tvosClassesDir.childFile('${source.pluginClass}.swift').path,
+        contents: tmpl.renderSwiftStub(source: source, licenseHolder: licenseHolder),
+      ));
+      plan.add(_Plan(
+        path: tvosClassesDir.childFile('${source.pluginClass}-Bridging-Header.h').path,
+        contents: tmpl.renderBridgingHeader(source: source, licenseHolder: licenseHolder),
+      ));
     }
 
     // Phase 2: copy <platform>/Resources/ if it exists (xib, asset
@@ -229,7 +236,8 @@ class Scaffolder {
     // Phase 3: the porting report is generated alongside the package on
     // every run unless `--no-report` is passed. It is rendered from the
     // findings collected above so `--dry-run` can preview it too.
-    final File? reportFile = emitReport ? outputDirectory.childFile('PORTING_REPORT.md') : null;
+    final File? reportFile =
+        emitReport ? outputDirectory.childFile('PORTING_REPORT.md') : null;
     final String? reportContents = reportFile == null
         ? null
         : const ReportEmitter().render(
@@ -276,7 +284,9 @@ class Scaffolder {
         if (copiedLicense != null) copiedLicense.path,
         if (reportFile != null) reportFile.path,
       ],
-      findings: <PortingFinding>[for (final PortingResult r in portResults) ...r.findings],
+      findings: <PortingFinding>[
+        for (final PortingResult r in portResults) ...r.findings,
+      ],
       prunedDartFiles: prunedDartFiles,
       reportPath: reportFile?.path,
       dryRun: dryRun,
@@ -311,11 +321,12 @@ class Scaffolder {
     final Directory srcLib = source.directory.childDirectory('lib');
     final Directory dstLib = outputDirectory.childDirectory('lib');
     List<_Plan> stub() => <_Plan>[
-      _Plan(
-        path: dstLib.childFile('${source.outputPackageName}.dart').path,
-        contents: tmpl.renderDartEntry(source: source, licenseHolder: licenseHolder),
-      ),
-    ];
+          _Plan(
+            path: dstLib.childFile('${source.outputPackageName}.dart').path,
+            contents:
+                tmpl.renderDartEntry(source: source, licenseHolder: licenseHolder),
+          ),
+        ];
     if (!srcLib.existsSync()) {
       return stub();
     }
@@ -330,7 +341,9 @@ class Scaffolder {
       if (e is! File || _fs.path.extension(e.path).toLowerCase() != '.dart') {
         continue;
       }
-      final String rel = _fs.path.relative(e.path, from: srcLib.path).replaceAll(r'\', '/');
+      final String rel = _fs.path
+          .relative(e.path, from: srcLib.path)
+          .replaceAll(r'\', '/');
       if (_isCrossPlatformDart(rel)) {
         droppedRel.add(rel);
       } else {
@@ -351,9 +364,9 @@ class Scaffolder {
           ? '${source.outputPackageName}.dart'
           : rel;
       String content = srcFile.readAsStringSync().replaceAll(
-        'package:${source.packageName}/',
-        'package:${source.outputPackageName}/',
-      );
+            'package:${source.packageName}/',
+            'package:${source.outputPackageName}/',
+          );
       if (droppedSet.isNotEmpty) {
         content = _scrubReferencesToDropped(
           source: content,
@@ -363,7 +376,10 @@ class Scaffolder {
           outPackageName: source.outputPackageName,
         );
       }
-      plans.add(_Plan(path: _fs.path.join(dstLib.path, destRel), contents: content));
+      plans.add(_Plan(
+        path: _fs.path.join(dstLib.path, destRel),
+        contents: content,
+      ));
     }
     return plans.isEmpty ? stub() : plans;
   }
@@ -387,14 +403,22 @@ class Scaffolder {
   /// AVFoundation exist there).
   bool _isCrossPlatformDart(String relPath) {
     final String normalized = relPath.toLowerCase().replaceAll(r'\', '/');
-    const nonApplePathSegments = <String>{'web', 'web_impl', 'windows', 'linux', 'android'};
+    const nonApplePathSegments = <String>{
+      'web',
+      'web_impl',
+      'windows',
+      'linux',
+      'android',
+    };
     for (final String segment in normalized.split('/')) {
       if (nonApplePathSegments.contains(segment)) {
         return true;
       }
     }
     final String base = normalized.split('/').last;
-    final suffix = RegExp(r'_(linux|windows|web|android|macos|osx|io)(?:_plugin)?\.dart$');
+    final suffix = RegExp(
+      r'_(linux|windows|web|android|macos|osx|io)(?:_plugin)?\.dart$',
+    );
     return suffix.hasMatch(base);
   }
 
@@ -446,7 +470,10 @@ class Scaffolder {
       final String fromDir = fromRel.contains('/')
           ? fromRel.substring(0, fromRel.lastIndexOf('/'))
           : '';
-      final parts = <String>[if (fromDir.isNotEmpty) ...fromDir.split('/'), ...trimmed.split('/')];
+      final parts = <String>[
+        if (fromDir.isNotEmpty) ...fromDir.split('/'),
+        ...trimmed.split('/'),
+      ];
       final stack = <String>[];
       for (final part in parts) {
         if (part.isEmpty || part == '.') {
@@ -531,14 +558,22 @@ class Scaffolder {
           _log.printTrace('  skipping macOS-only SwiftPM target: $name');
           continue;
         }
-        copies.addAll(_collectByExtension(target, destination.childDirectory(name), nativeExt));
+        copies.addAll(_collectByExtension(
+          target,
+          destination.childDirectory(name),
+          nativeExt,
+        ));
       }
       return copies;
     }
     if (!source.classesDirectory.existsSync()) {
       return const <_NativeCopy>[];
     }
-    return _collectByExtension(source.classesDirectory, destination, nativeExt);
+    return _collectByExtension(
+      source.classesDirectory,
+      destination,
+      nativeExt,
+    );
   }
 
   /// True for a SwiftPM target whose code is macOS-only — by the

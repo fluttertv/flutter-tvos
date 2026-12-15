@@ -166,9 +166,9 @@ flutter:
         final Directory runner = app.childDirectory('tvos').childDirectory('Runner')
           ..createSync(recursive: true);
         runner.childFile('Info.plist').writeAsStringSync(_preSceneInfoPlist);
-        runner
-            .childFile('AppDelegate.swift')
-            .writeAsStringSync(TvosUISceneMigration.originalAppDelegate);
+        runner.childFile('AppDelegate.swift').writeAsStringSync(
+          TvosUISceneMigration.originalAppDelegate,
+        );
         runner.childDirectory('Base.lproj').childFile('Main.storyboard')
           ..createSync(recursive: true)
           ..writeAsStringSync(_preSceneStoryboard);

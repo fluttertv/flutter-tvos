@@ -105,7 +105,10 @@ void main() {
         Artifact.flutterPatchedSdkPath,
         mode: BuildMode.release,
       );
-      expect(path, '/engine_artifacts/host_release/host_release/flutter_patched_sdk');
+      expect(
+        path,
+        '/engine_artifacts/host_release/host_release/flutter_patched_sdk',
+      );
     });
   });
 
@@ -119,20 +122,28 @@ void main() {
         mode: mode,
         environmentType: env,
       );
-      return p.split('/engine_artifacts/').last.split('/Flutter.framework').first;
+      return p
+          .split('/engine_artifacts/')
+          .last
+          .split('/Flutter.framework')
+          .first;
     }
 
     test('debug + simulator → tvos_debug_sim_arm64', () {
-      expect(variantFor(BuildMode.debug, EnvironmentType.simulator), 'tvos_debug_sim_arm64');
+      expect(variantFor(BuildMode.debug, EnvironmentType.simulator),
+          'tvos_debug_sim_arm64');
     });
     test('debug + device → tvos_debug_arm64', () {
-      expect(variantFor(BuildMode.debug, EnvironmentType.physical), 'tvos_debug_arm64');
+      expect(variantFor(BuildMode.debug, EnvironmentType.physical),
+          'tvos_debug_arm64');
     });
     test('profile + device → tvos_profile_arm64', () {
-      expect(variantFor(BuildMode.profile, EnvironmentType.physical), 'tvos_profile_arm64');
+      expect(variantFor(BuildMode.profile, EnvironmentType.physical),
+          'tvos_profile_arm64');
     });
     test('release + device → tvos_release_arm64', () {
-      expect(variantFor(BuildMode.release, EnvironmentType.physical), 'tvos_release_arm64');
+      expect(variantFor(BuildMode.release, EnvironmentType.physical),
+          'tvos_release_arm64');
     });
   });
 }

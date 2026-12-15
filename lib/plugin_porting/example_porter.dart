@@ -29,21 +29,11 @@ class ExamplePorter {
   /// Top-level entries in the upstream example we never copy: other
   /// platforms and throwaway/build state.
   static const Set<String> _skipTopLevel = <String>{
-    'android',
-    'ios',
-    'macos',
-    'linux',
-    'windows',
-    'web',
-    '.dart_tool',
-    'build',
-    '.idea',
-    '.git',
+    'android', 'ios', 'macos', 'linux', 'windows', 'web',
+    '.dart_tool', 'build', '.idea', '.git',
   };
   static const Set<String> _skipFiles = <String>{
-    'pubspec.lock',
-    '.flutter-plugins',
-    '.flutter-plugins-dependencies',
+    'pubspec.lock', '.flutter-plugins', '.flutter-plugins-dependencies',
     '.metadata',
   };
 
@@ -85,10 +75,12 @@ class ExamplePorter {
       if (_skipTopLevel.contains(parts.first)) {
         continue;
       }
-      if (_skipFiles.contains(_fs.path.basename(rel)) || _fs.path.basename(rel).endsWith('.iml')) {
+      if (_skipFiles.contains(_fs.path.basename(rel)) ||
+          _fs.path.basename(rel).endsWith('.iml')) {
         continue;
       }
-      final File out = _fs.file(_fs.path.join(dst.path, rel))..parent.createSync(recursive: true);
+      final File out = _fs.file(_fs.path.join(dst.path, rel))
+        ..parent.createSync(recursive: true);
       entity.copySync(out.path);
       copied.add(rel);
     }
@@ -130,7 +122,9 @@ class ExamplePorter {
       if (RegExp(r'^dependency_overrides:\s*$').hasMatch(l)) {
         int j = i + 1;
         while (j < lines.length &&
-            (lines[j].isEmpty || lines[j].startsWith(' ') || lines[j].startsWith('\t'))) {
+            (lines[j].isEmpty ||
+                lines[j].startsWith(' ') ||
+                lines[j].startsWith('\t'))) {
           j++;
         }
         i = j - 1;
@@ -151,8 +145,11 @@ class ExamplePorter {
     required String baseVersion,
     required String tvosPackageName,
   }) {
-    final List<String> lines = _stripMonorepoWiring(pubspec.split('\n'));
-    final int depsIdx = lines.indexWhere((String l) => RegExp(r'^dependencies:\s*$').hasMatch(l));
+    final List<String> lines =
+        _stripMonorepoWiring(pubspec.split('\n'));
+    final int depsIdx = lines.indexWhere(
+      (String l) => RegExp(r'^dependencies:\s*$').hasMatch(l),
+    );
     if (depsIdx == -1) {
       // No dependencies block — append a complete one.
       final String body = lines.join('\n');
@@ -175,7 +172,8 @@ class ExamplePorter {
 
     bool isManagedKey(String line) {
       final RegExpMatch? m = RegExp(r'^  ([A-Za-z0-9_]+):').firstMatch(line);
-      return m != null && (m.group(1) == baseName || m.group(1) == tvosPackageName);
+      return m != null &&
+          (m.group(1) == baseName || m.group(1) == tvosPackageName);
     }
 
     final kept = <String>[];
@@ -183,7 +181,9 @@ class ExamplePorter {
       if (isManagedKey(lines[i])) {
         // Skip this key and its indented continuation lines.
         int j = i + 1;
-        while (j < end && lines[j].startsWith('    ') && lines[j].trim().isNotEmpty) {
+        while (j < end &&
+            lines[j].startsWith('    ') &&
+            lines[j].trim().isNotEmpty) {
           j++;
         }
         i = j - 1;
@@ -214,9 +214,9 @@ class ExamplePortResult {
   });
 
   ExamplePortResult.skipped(String this.reason)
-    : skipped = true,
-      exampleDirectory = null,
-      copiedRelativePaths = const <String>[];
+      : skipped = true,
+        exampleDirectory = null,
+        copiedRelativePaths = const <String>[];
 
   final bool skipped;
   final String? reason;

@@ -59,10 +59,8 @@ void main() {
         .split('\n')
         .map((String s) => s.trim())
         .toList();
-    final List<TvosRelease> releases = tags
-        .map(TvosRelease.parse)
-        .whereType<TvosRelease>()
-        .toList();
+    final List<TvosRelease> releases =
+        tags.map(TvosRelease.parse).whereType<TvosRelease>().toList();
 
     expect(releases.map((TvosRelease r) => r.tag), <String>[
       'v3.44.10-tvos.1.0.0', // 10 > 9 numerically; a string sort puts 9 first

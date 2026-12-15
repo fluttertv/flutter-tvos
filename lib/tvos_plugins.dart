@@ -147,7 +147,9 @@ List<_DependencyPluginYaml> _walkPluginDependencies(
     final String pluginPath = globals.fs.path.normalize(
       globals.fs.path.fromUri(dependency.rootUri),
     );
-    final File pubspecFile = globals.fs.file(globals.fs.path.join(pluginPath, 'pubspec.yaml'));
+    final File pubspecFile = globals.fs.file(
+      globals.fs.path.join(pluginPath, 'pubspec.yaml'),
+    );
     if (!pubspecFile.existsSync()) {
       continue;
     }
@@ -213,9 +215,7 @@ List<Dependency> _readPluginDependencyGraph(FlutterProject project) {
   // Checked here for a message that says what to do: upstream's reader goes
   // through the error-handling file system, whose message suggests
   // `flutter clean`.
-  final File packageGraph = globals.fs.file(
-    project.packageConfig.uri.resolve('package_graph.json'),
-  );
+  final File packageGraph = globals.fs.file(project.packageConfig.uri.resolve('package_graph.json'));
   if (!packageGraph.existsSync()) {
     throwToolExit(
       'No ${packageGraph.path} was found, so the tvOS plugins of ${project.directory.path} '
@@ -345,7 +345,9 @@ List<String> _parseFfiSymbols(String pluginName, Object? raw) {
 List<TvosSpmPlugin> discoverTvosSpmPlugins(FlutterProject project) {
   final spmPlugins = <TvosSpmPlugin>[];
   for (final TvosPlugin plugin in _discoverTvosPlugins(project)) {
-    final Directory tvosDir = globals.fs.directory(globals.fs.path.join(plugin.path, 'tvos'));
+    final Directory tvosDir = globals.fs.directory(
+      globals.fs.path.join(plugin.path, 'tvos'),
+    );
     final File manifest = tvosDir.childFile('Package.swift');
     if (!manifest.existsSync()) {
       continue;
@@ -356,7 +358,11 @@ List<TvosSpmPlugin> discoverTvosSpmPlugins(FlutterProject project) {
     // the hyphenated package name when the manifest doesn't declare one.
     final String packageName = names.package ?? plugin.name;
     spmPlugins.add(
-      TvosSpmPlugin(name: packageName, packagePath: tvosDir.path, libraryName: names.library),
+      TvosSpmPlugin(
+        name: packageName,
+        packagePath: tvosDir.path,
+        libraryName: names.library,
+      ),
     );
     globals.logger.printTrace(
       'tvOS SPM plugin: $packageName (product ${names.library ?? '${packageName.replaceAll('_', '-')} [derived]'}) at ${tvosDir.path}',
@@ -430,7 +436,9 @@ _SwiftPackageNames _readSwiftPackageNames(File manifest) {
 /// [_kKnownTvosPlugins] are worth suggesting and which the user has
 /// already satisfied.
 List<String> _findAllPluginNames(FlutterProject project) {
-  return <String>[for (final dep in _walkPluginDependencies(project)) dep.name];
+  return <String>[
+    for (final dep in _walkPluginDependencies(project)) dep.name,
+  ];
 }
 
 /// Builds the developer-facing warning lines for any plugin in the
@@ -448,7 +456,9 @@ List<String> _findAllPluginNames(FlutterProject project) {
 /// so the warning fires exactly once.
 ///
 /// Public so tests can drive it without faking a project tree.
-List<String> recommendTvosPluginsToInstall({required Iterable<String> allPluginNames}) {
+List<String> recommendTvosPluginsToInstall({
+  required Iterable<String> allPluginNames,
+}) {
   // Every plugin in the project's dep graph — used both as the
   // iteration source AND as the "what does the user already have?"
   // membership check. If the user added `<name>_tvos`, that package
@@ -462,7 +472,8 @@ List<String> recommendTvosPluginsToInstall({required Iterable<String> allPluginN
       continue;
     }
     final canonical = '${name}_tvos';
-    final bool satisfied = depGraph.contains(canonical) || alternatives.any(depGraph.contains);
+    final bool satisfied = depGraph.contains(canonical)
+        || alternatives.any(depGraph.contains);
     if (satisfied) {
       continue;
     }
@@ -623,7 +634,9 @@ Future<void> refreshTvosPluginsList(
       (featureFlags.isMacOSEnabled && project.macos.existsSync()) ||
       (featureFlags.isWindowsEnabled && project.windows.existsSync()) ||
       (featureFlags.isWebEnabled && project.web.existsSync());
-  if (flutterRefreshesIt || project.isPlugin || findPackageConfigFile(project.directory) == null) {
+  if (flutterRefreshesIt ||
+      project.isPlugin ||
+      findPackageConfigFile(project.directory) == null) {
     return;
   }
   // Read first, so that a package config or graph that cannot be read stops
@@ -690,7 +703,10 @@ void _writeTvosPluginsList(FlutterProject project, List<Map<String, Object?>> en
 /// `pub get`: then plugins that cannot be found yet are left for the native
 /// build, which calls this again after `pub get` and stops the build if they
 /// still cannot be found.
-Future<void> ensureReadyForTvosTooling(FlutterProject project, {bool beforePubGet = false}) async {
+Future<void> ensureReadyForTvosTooling(
+  FlutterProject project, {
+  bool beforePubGet = false,
+}) async {
   final Directory tvosDir = project.directory.childDirectory('tvos');
   // A plugin's own tvos/ holds its native sources, not a runner. Registrants
   // and plugin lists belong to the app that uses the plugin, such as its
@@ -867,20 +883,22 @@ Future<void> ensureReadyForTvosTooling(FlutterProject project, {bool beforePubGe
     final engineGuard = registrations.isEmpty
         ? ''
         : '  // The registry returns nil registrars when the Flutter engine is not\n'
-              '  // running (on a physical Apple TV the debug engine requires an attached\n'
-              '  // debugger). Nil crashes Swift plugin registration, so bail out loudly.\n'
-              '  if ([registry registrarForPlugin:@"__flutter_tvos_engine_probe__"] == nil) {\n'
-              '    NSLog(@"[GeneratedPluginRegistrant] Flutter engine is not running; skipping "\n'
-              '          @"plugin registration. Debug builds on a physical Apple TV must be "\n'
-              '          @"launched via \'flutter-tvos run\' (the debug engine requires an "\n'
-              '          @"attached debugger).");\n'
-              '    return;\n'
-              '  }\n';
+            '  // running (on a physical Apple TV the debug engine requires an attached\n'
+            '  // debugger). Nil crashes Swift plugin registration, so bail out loudly.\n'
+            '  if ([registry registrarForPlugin:@"__flutter_tvos_engine_probe__"] == nil) {\n'
+            '    NSLog(@"[GeneratedPluginRegistrant] Flutter engine is not running; skipping "\n'
+            '          @"plugin registration. Debug builds on a physical Apple TV must be "\n'
+            '          @"launched via \'flutter-tvos run\' (the debug engine requires an "\n'
+            '          @"attached debugger).");\n'
+            '    return;\n'
+            '  }\n';
 
     // Force-reference the C symbols of any statically-linked (SPM) FFI plugin
     // so the linker keeps them in the Runner binary; empty for the common case.
-    final List<String> ffiForcedSymbols = _collectFfiForcedReferenceSymbols(plugins);
-    final String ffiForcedDeclarations = _renderFfiForcedReferenceDeclarations(ffiForcedSymbols);
+    final List<String> ffiForcedSymbols =
+        _collectFfiForcedReferenceSymbols(plugins);
+    final String ffiForcedDeclarations =
+        _renderFfiForcedReferenceDeclarations(ffiForcedSymbols);
     final String ffiForcedBody = _renderFfiForcedReferenceBody(ffiForcedSymbols);
 
     final File objcHeader = runnerDir.childFile('GeneratedPluginRegistrant.h');

@@ -36,11 +36,9 @@ void main() {
   group('xcconfig chain', () {
     test('each mode xcconfig includes Generated.xcconfig', () {
       for (final mode in <String>['debug', 'release']) {
-        expect(
-          NativeTvosBundle.buildModeXcconfig(mode),
-          contains('#include "Generated.xcconfig"'),
-          reason: '$mode xcconfig must pull in the staged-mode marker',
-        );
+        expect(NativeTvosBundle.buildModeXcconfig(mode),
+            contains('#include "Generated.xcconfig"'),
+            reason: '$mode xcconfig must pull in the staged-mode marker');
       }
     });
 
@@ -49,7 +47,8 @@ void main() {
       'packages/flutter_tvos/example/tvos/Runner.xcodeproj/project.pbxproj',
     ]) {
       test('$relativePath wires every Runner configuration to an xcconfig', () {
-        final String pbxproj = const LocalFileSystem().file(relativePath).readAsStringSync();
+        final String pbxproj =
+            const LocalFileSystem().file(relativePath).readAsStringSync();
 
         // The Runner *target*'s configuration list, not the project's: only the
         // target's configurations carry a base xcconfig.
@@ -58,16 +57,15 @@ void main() {
           r'.*?buildConfigurations = \((.*?)\);',
           dotAll: true,
         ).firstMatch(pbxproj);
-        expect(listMatch, isNotNull, reason: 'expected a configuration list for the Runner target');
+        expect(listMatch, isNotNull,
+            reason: 'expected a configuration list for the Runner target');
 
-        final List<String> configIds = RegExp(
-          r'([0-9A-F]{24})',
-        ).allMatches(listMatch!.group(1)!).map((Match m) => m.group(1)!).toList();
-        expect(
-          configIds,
-          hasLength(greaterThanOrEqualTo(3)),
-          reason: 'expected Debug, Release and Profile',
-        );
+        final List<String> configIds = RegExp(r'([0-9A-F]{24})')
+            .allMatches(listMatch!.group(1)!)
+            .map((Match m) => m.group(1)!)
+            .toList();
+        expect(configIds, hasLength(greaterThanOrEqualTo(3)),
+            reason: 'expected Debug, Release and Profile');
 
         for (final id in configIds) {
           final Match? config = RegExp(
@@ -78,27 +76,20 @@ void main() {
           final String name = config!.group(1)!;
           final String body = config.group(2)!;
 
-          final Match? base = RegExp(
-            r'baseConfigurationReference = ([0-9A-F]{24})',
-          ).firstMatch(body);
-          expect(
-            base,
-            isNotNull,
-            reason:
-                'the $name configuration has no baseConfigurationReference, '
-                'so Generated.xcconfig never reaches the build-mode guard',
-          );
+          final Match? base =
+              RegExp(r'baseConfigurationReference = ([0-9A-F]{24})').firstMatch(body);
+          expect(base, isNotNull,
+              reason: 'the $name configuration has no baseConfigurationReference, '
+                  'so Generated.xcconfig never reaches the build-mode guard');
 
           // ...and it must resolve to one of our xcconfigs, not any file.
           final Match? fileRef = RegExp(
             '${base!.group(1)} /\\* [^*]*\\*/ = \\{isa = PBXFileReference;[^\n]*?path = ([^;]+);',
           ).firstMatch(pbxproj);
-          expect(fileRef, isNotNull, reason: 'the $name base reference resolves to no file');
-          expect(
-            fileRef!.group(1),
-            anyOf('Flutter/Debug.xcconfig', 'Flutter/Release.xcconfig'),
-            reason: 'the $name configuration must inherit from a Flutter xcconfig',
-          );
+          expect(fileRef, isNotNull,
+              reason: 'the $name base reference resolves to no file');
+          expect(fileRef!.group(1), anyOf('Flutter/Debug.xcconfig', 'Flutter/Release.xcconfig'),
+              reason: 'the $name configuration must inherit from a Flutter xcconfig');
         }
       });
     }
@@ -119,11 +110,8 @@ void main() {
 
       expect(NativeTvosBundle.stripJitPayload(stagedAssets: staged), isTrue);
       expect(staged.childFile('kernel_blob.bin').existsSync(), isFalse);
-      expect(
-        staged.childFile('AssetManifest.bin').existsSync(),
-        isTrue,
-        reason: 'only the JIT payload is removed',
-      );
+      expect(staged.childFile('AssetManifest.bin').existsSync(), isTrue,
+          reason: 'only the JIT payload is removed');
     });
 
     test('reports nothing removed when no kernel blob is staged', () {
@@ -210,12 +198,18 @@ void main() {
         target: fs.directory('/tvos/Flutter/flutter_assets'),
       );
 
-      expect(fs.directory('/tvos/Flutter/flutter_assets/Release-appletvos').existsSync(), isFalse);
+      expect(
+        fs.directory('/tvos/Flutter/flutter_assets/Release-appletvos').existsSync(),
+        isFalse,
+      );
       expect(
         fs.directory('/tvos/Flutter/flutter_assets/Debug-appletvsimulator').existsSync(),
         isFalse,
       );
-      expect(fs.directory('/tvos/Flutter/flutter_assets/Profile-appletvos').existsSync(), isFalse);
+      expect(
+        fs.directory('/tvos/Flutter/flutter_assets/Profile-appletvos').existsSync(),
+        isFalse,
+      );
     });
 
     test('does NOT ship AOT intermediates inside flutter_assets', () {
@@ -242,7 +236,10 @@ void main() {
   // --- ITMS-90208: App.framework minos must match MinimumOSVersion ---------
   group('tvosVersionMinFlag', () {
     test('device SDK pins the tvOS deployment target', () {
-      expect(NativeTvosBundle.tvosVersionMinFlag('appletvos'), '-mtvos-version-min=15.0');
+      expect(
+        NativeTvosBundle.tvosVersionMinFlag('appletvos'),
+        '-mtvos-version-min=15.0',
+      );
     });
 
     test('simulator SDK uses the simulator flag', () {
@@ -341,11 +338,7 @@ void main() {
     ]) {
       test('$relativePath has an "Embed App.framework" run-script phase', () {
         final File file = fs.file(relativePath);
-        expect(
-          file.existsSync(),
-          isTrue,
-          reason: 'expected to find $relativePath from package root',
-        );
+        expect(file.existsSync(), isTrue, reason: 'expected to find $relativePath from package root');
         final String pbxproj = file.readAsStringSync();
 
         // The phase is declared...
@@ -416,11 +409,7 @@ void main() {
     ]) {
       test('$relativePath has an "Embed Flutter.framework" run-script phase', () {
         final File file = fs.file(relativePath);
-        expect(
-          file.existsSync(),
-          isTrue,
-          reason: 'expected to find $relativePath from package root',
-        );
+        expect(file.existsSync(), isTrue, reason: 'expected to find $relativePath from package root');
         final String pbxproj = file.readAsStringSync();
 
         // The phase is declared and wired into the target's build phases
@@ -430,18 +419,11 @@ void main() {
 
         // Nothing else embeds the engine now, so the phase must be the last
         // one (after "Copy flutter_assets") in the buildPhases list.
-        final int copyAssets = pbxproj.indexOf(
-          '9740EEB31CF901A200538489 /* Copy flutter_assets */,',
-        );
-        final int embedFlutter = pbxproj.indexOf(
-          'AAF50000000000000000F00D /* Embed Flutter.framework */,',
-        );
+        final int copyAssets = pbxproj.indexOf('9740EEB31CF901A200538489 /* Copy flutter_assets */,');
+        final int embedFlutter = pbxproj.indexOf('AAF50000000000000000F00D /* Embed Flutter.framework */,');
         expect(copyAssets, greaterThanOrEqualTo(0));
-        expect(
-          embedFlutter,
-          greaterThan(copyAssets),
-          reason: 'Embed Flutter.framework must be listed after Copy flutter_assets',
-        );
+        expect(embedFlutter, greaterThan(copyAssets),
+            reason: 'Embed Flutter.framework must be listed after Copy flutter_assets');
 
         // Assert against the phase's OWN shellScript, not the whole file.
         // Over the whole pbxproj these all pass even with this phase's script
@@ -468,18 +450,12 @@ void main() {
         // path, so the phase names it.
         expect(pbxprojEmbedsCodeAssets(pbxproj), isTrue);
         final int codeAssets = script.indexOf(r'${PROJECT_DIR}/Flutter/native_assets');
-        expect(
-          codeAssets,
-          greaterThan(script.indexOf('Flutter.framework')),
-          reason: 'code assets are embedded after the engine',
-        );
+        expect(codeAssets, greaterThan(script.indexOf('Flutter.framework')),
+            reason: 'code assets are embedded after the engine');
         final String codeAssetPart = script.substring(codeAssets);
         expect(codeAssetPart, contains(r'/*.framework'));
         expect(codeAssetPart, contains(r'\"${DEST_FRAMEWORKS}/\"'));
-        expect(
-          codeAssetPart,
-          contains(r'codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY}\"'),
-        );
+        expect(codeAssetPart, contains(r'codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY}\"'));
         expect(codeAssetPart, contains(r'CODE_SIGNING_REQUIRED'));
 
         // The phase is exactly what TvosEmbedPhaseMigration writes into an
@@ -489,10 +465,7 @@ void main() {
       });
 
       test('$relativePath embeds staged code assets and drops stale ones', () {
-        final String escaped = shellScriptOf(
-          fs.file(relativePath).readAsStringSync(),
-          'Embed Flutter.framework',
-        );
+        final String escaped = shellScriptOf(fs.file(relativePath).readAsStringSync(), 'Embed Flutter.framework');
         final source = StringBuffer();
         for (var i = 0; i < escaped.length; i++) {
           if (escaped[i] != r'\') {
@@ -508,50 +481,35 @@ void main() {
         final Directory app = root.childDirectory('Runner.app');
         final Directory frameworks = app.childDirectory('Frameworks');
         void framework(Directory parent, String name, String id) {
-          final Directory dir = parent.childDirectory('$name.framework')
-            ..createSync(recursive: true);
+          final Directory dir = parent.childDirectory('$name.framework')..createSync(recursive: true);
           dir.childFile(name).writeAsStringSync('binary');
-          dir
-              .childFile('Info.plist')
-              .writeAsStringSync(
-                codeAssetInfoPlist(
-                  name: name,
-                  bundleIdentifier: id,
-                  minimumOSVersion: '15.0',
-                  simulator: true,
-                ),
-              );
+          dir.childFile('Info.plist').writeAsStringSync(
+            codeAssetInfoPlist(name: name, bundleIdentifier: id, minimumOSVersion: '15.0', simulator: true),
+          );
         }
 
         framework(project.childDirectory('Flutter'), 'Flutter', 'io.flutter.flutter');
-        framework(
-          project.childDirectory('Flutter').childDirectory('native_assets'),
-          'kept',
-          '${kCodeAssetBundleIdentifierPrefix}kept',
-        );
+        framework(project.childDirectory('Flutter').childDirectory('native_assets'), 'kept',
+            '${kCodeAssetBundleIdentifierPrefix}kept');
         // What earlier builds embedded: a library a package no longer ships,
         // and the app's own Dart code, which must survive.
         framework(frameworks, 'gone', '${kCodeAssetBundleIdentifierPrefix}gone');
         framework(frameworks, 'App', 'io.flutter.flutter.app');
         final File script = root.childFile('embed.sh')..writeAsStringSync(source.toString());
 
-        final ProcessResult result = Process.runSync(
-          '/bin/sh',
-          <String>[script.path],
-          environment: <String, String>{
-            'PROJECT_DIR': project.path,
-            'CODESIGNING_FOLDER_PATH': app.path,
-            'BUILT_PRODUCTS_DIR': root.path,
-            'CODE_SIGNING_REQUIRED': 'NO',
-          },
-        );
+        final ProcessResult result = Process.runSync('/bin/sh', <String>[script.path],
+            environment: <String, String>{
+          'PROJECT_DIR': project.path,
+          'CODESIGNING_FOLDER_PATH': app.path,
+          'BUILT_PRODUCTS_DIR': root.path,
+          'CODE_SIGNING_REQUIRED': 'NO',
+        });
 
         expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-        expect(frameworks.listSync().map((FileSystemEntity e) => e.basename).toSet(), <String>{
-          'Flutter.framework',
-          'App.framework',
-          'kept.framework',
-        });
+        expect(
+          frameworks.listSync().map((FileSystemEntity e) => e.basename).toSet(),
+          <String>{'Flutter.framework', 'App.framework', 'kept.framework'},
+        );
       });
     }
 
@@ -565,11 +523,7 @@ void main() {
     schemeToPbxproj.forEach((String relativePath, String pbxprojPath) {
       test('$relativePath stages the engine in a build pre-action', () {
         final File file = fs.file(relativePath);
-        expect(
-          file.existsSync(),
-          isTrue,
-          reason: 'expected to find $relativePath from package root',
-        );
+        expect(file.existsSync(), isTrue, reason: 'expected to find $relativePath from package root');
         final String scheme = file.readAsStringSync();
 
         expect(scheme, contains('<PreActions>'));
@@ -587,24 +541,17 @@ void main() {
         // reconciles that id with the project, so a pbxproj edit that changes
         // the Runner target's id leaves a pre-action that silently supplies no
         // build settings — and PROJECT_DIR / BUILT_PRODUCTS_DIR come from it.
-        final RegExpMatch? blueprint = RegExp(
-          r'BlueprintIdentifier = "([0-9A-Fa-f]+)"',
-        ).firstMatch(scheme);
+        final RegExpMatch? blueprint =
+            RegExp(r'BlueprintIdentifier = "([0-9A-Fa-f]+)"').firstMatch(scheme);
         expect(blueprint, isNotNull, reason: 'pre-action has no BlueprintIdentifier');
         final String targetId = blueprint!.group(1)!;
 
         final String pbxproj = fs.file(pbxprojPath).readAsStringSync();
         final int decl = pbxproj.indexOf('$targetId /* Runner */ = {');
-        expect(
-          decl,
-          greaterThanOrEqualTo(0),
-          reason: '$relativePath points at $targetId, which is not a Runner object in $pbxprojPath',
-        );
-        expect(
-          pbxproj.substring(decl, decl + 200),
-          contains('isa = PBXNativeTarget;'),
-          reason: '$targetId must be the Runner native target, not another object',
-        );
+        expect(decl, greaterThanOrEqualTo(0),
+            reason: '$relativePath points at $targetId, which is not a Runner object in $pbxprojPath');
+        expect(pbxproj.substring(decl, decl + 200), contains('isa = PBXNativeTarget;'),
+            reason: '$targetId must be the Runner native target, not another object');
       });
     });
   });
@@ -617,25 +564,21 @@ void main() {
   // Store submission that passed asset validation).
   group('tvOS template asset catalog', () {
     const fs = LocalFileSystem();
-    const brand = 'templates/app/swift/tvos.tmpl/Runner/Assets.xcassets/AppIcon.brandassets';
+    const brand =
+        'templates/app/swift/tvos.tmpl/Runner/Assets.xcassets/AppIcon.brandassets';
     const suffix = '.copy.tmpl';
 
     test('every icon layer ships 1x + 2x images declared in Contents.json', () {
       for (final stack in <String>['Small', 'Large']) {
         final String prefix = stack.toLowerCase();
         for (final layer in <String>['Back', 'Middle', 'Front']) {
-          final dir = '$brand/App Icon - $stack.imagestack/$layer.imagestacklayer/Content.imageset';
+          final dir =
+              '$brand/App Icon - $stack.imagestack/$layer.imagestacklayer/Content.imageset';
           final base = '${prefix}_${layer.toLowerCase()}';
-          expect(
-            fs.file('$dir/$base.png$suffix').existsSync(),
-            isTrue,
-            reason: 'missing $base.png',
-          );
-          expect(
-            fs.file('$dir/$base@2x.png$suffix').existsSync(),
-            isTrue,
-            reason: 'missing $base@2x.png (App Store rejects 1x-only layers)',
-          );
+          expect(fs.file('$dir/$base.png$suffix').existsSync(), isTrue,
+              reason: 'missing $base.png');
+          expect(fs.file('$dir/$base@2x.png$suffix').existsSync(), isTrue,
+              reason: 'missing $base@2x.png (App Store rejects 1x-only layers)');
           final String json = fs.file('$dir/Contents.json$suffix').readAsStringSync();
           expect(json, contains('"$base.png"'));
           expect(json, contains('"$base@2x.png"'));
@@ -645,10 +588,7 @@ void main() {
 
     test('top shelf ships standard + wide, each with @2x', () {
       expect(fs.file('$brand/Top Shelf Image.imageset/top_shelf.png$suffix').existsSync(), isTrue);
-      expect(
-        fs.file('$brand/Top Shelf Image.imageset/top_shelf@2x.png$suffix').existsSync(),
-        isTrue,
-      );
+      expect(fs.file('$brand/Top Shelf Image.imageset/top_shelf@2x.png$suffix').existsSync(), isTrue);
       expect(
         fs.file('$brand/Top Shelf Image Wide.imageset/top_shelf_wide.png$suffix').existsSync(),
         isTrue,
@@ -683,7 +623,8 @@ void main() {
       fs = MemoryFileSystem.test();
     });
 
-    const brandRoot = '/tvos/Runner/Assets.xcassets/AppIcon.brandassets';
+    const brandRoot =
+        '/tvos/Runner/Assets.xcassets/AppIcon.brandassets';
 
     File indexFile() => fs.file('$brandRoot/Contents.json');
 
@@ -692,11 +633,9 @@ void main() {
       for (final stack in <String>['Small', 'Large']) {
         for (final layer in <String>['Back', 'Middle', 'Front']) {
           fs
-              .file(
-                '$brandRoot/App Icon - $stack.imagestack/'
-                '$layer.imagestacklayer/Content.imageset/'
-                '${stack.toLowerCase()}_${layer.toLowerCase()}@2x.png',
-              )
+              .file('$brandRoot/App Icon - $stack.imagestack/'
+                  '$layer.imagestacklayer/Content.imageset/'
+                  '${stack.toLowerCase()}_${layer.toLowerCase()}@2x.png')
               .createSync(recursive: true);
         }
       }
@@ -712,7 +651,8 @@ void main() {
       indexFile()
         ..createSync(recursive: true)
         ..writeAsStringSync(oldIndex);
-      final List<String> missing = NativeTvosBundle.missingAppIconAssets(fs.directory('/tvos'));
+      final List<String> missing =
+          NativeTvosBundle.missingAppIconAssets(fs.directory('/tvos'));
       expect(missing, isNotEmpty);
       expect(missing.first, contains('top-shelf-image-wide'));
       // The wide role plus all six @2x layer images are absent.
@@ -726,9 +666,11 @@ void main() {
       indexFile()
         ..createSync(recursive: true)
         ..writeAsStringSync(completedIndex);
-      final List<String> missing = NativeTvosBundle.missingAppIconAssets(fs.directory('/tvos'));
+      final List<String> missing =
+          NativeTvosBundle.missingAppIconAssets(fs.directory('/tvos'));
       expect(missing, isNotEmpty);
-      expect(missing.any((String m) => m.contains('top-shelf-image-wide')), isFalse);
+      expect(missing.any((String m) => m.contains('top-shelf-image-wide')),
+          isFalse);
       expect(missing.every((String m) => m.endsWith('@2x.png')), isTrue);
       expect(missing.length, 6);
     });
@@ -738,11 +680,14 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsStringSync(completedIndex);
       createAll2xLayers();
-      expect(NativeTvosBundle.missingAppIconAssets(fs.directory('/tvos')), isEmpty);
+      expect(NativeTvosBundle.missingAppIconAssets(fs.directory('/tvos')),
+          isEmpty);
     });
 
-    test('empty when no brand-assets catalog exists (nothing stock to check)', () {
-      expect(NativeTvosBundle.missingAppIconAssets(fs.directory('/tvos')), isEmpty);
+    test('empty when no brand-assets catalog exists (nothing stock to check)',
+        () {
+      expect(NativeTvosBundle.missingAppIconAssets(fs.directory('/tvos')),
+          isEmpty);
     });
   });
 
@@ -767,8 +712,7 @@ void main() {
     test('true for a stale path under a custom product name', () {
       expect(
         NativeTvosBundle.pbxprojUsesStaleBundlePath(
-          pbxproj(productName: 'MyTvApp', stalePath: true),
-        ),
+            pbxproj(productName: 'MyTvApp', stalePath: true)),
         isTrue,
       );
     });
@@ -776,8 +720,7 @@ void main() {
     test(r'false for a stale path under the default $(TARGET_NAME)', () {
       expect(
         NativeTvosBundle.pbxprojUsesStaleBundlePath(
-          pbxproj(productName: r'$(TARGET_NAME)', stalePath: true),
-        ),
+            pbxproj(productName: r'$(TARGET_NAME)', stalePath: true)),
         isFalse,
       );
     });
@@ -785,8 +728,7 @@ void main() {
     test('false for a stale path under the default Runner', () {
       expect(
         NativeTvosBundle.pbxprojUsesStaleBundlePath(
-          pbxproj(productName: 'Runner', stalePath: true),
-        ),
+            pbxproj(productName: 'Runner', stalePath: true)),
         isFalse,
       );
     });
@@ -794,17 +736,18 @@ void main() {
     test('false for the current WRAPPER_NAME phases even with a custom name', () {
       expect(
         NativeTvosBundle.pbxprojUsesStaleBundlePath(
-          pbxproj(productName: 'MyTvApp', stalePath: false),
-        ),
+            pbxproj(productName: 'MyTvApp', stalePath: false)),
         isFalse,
       );
     });
 
-    test('false when the token appears only in a comment (no trailing slash)', () {
+    test('false when the token appears only in a comment (no trailing slash)',
+        () {
       const currentWithComment =
           '# Use CODESIGNING_FOLDER_PATH, not \${PRODUCT_NAME}.app, which is wrong\n'
           '  PRODUCT_NAME = "MyTvApp";\n';
-      expect(NativeTvosBundle.pbxprojUsesStaleBundlePath(currentWithComment), isFalse);
+      expect(NativeTvosBundle.pbxprojUsesStaleBundlePath(currentWithComment),
+          isFalse);
     });
   });
 
@@ -839,7 +782,8 @@ void main() {
       expect(xcconfig, contains('COCOAPODS_PARALLEL_CODE_SIGN=true'));
     });
 
-    test('flutter_export_environment.sh is a shell script exporting the vars', () {
+    test('flutter_export_environment.sh is a shell script exporting the vars',
+        () {
       final String sh = NativeTvosBundle.buildFlutterExportEnvironment(
         flutterRoot: '/opt/flutter-tvos/flutter',
         applicationPath: '/app',
@@ -893,11 +837,8 @@ void main() {
       );
       final exportLine = RegExp(r'^export "([^"]+)"$', multiLine: true);
       for (final Match m in exportLine.allMatches(sh)) {
-        expect(
-          xcconfig,
-          contains(m.group(1)),
-          reason: 'setting from the .sh is missing from Generated.xcconfig',
-        );
+        expect(xcconfig, contains(m.group(1)),
+            reason: 'setting from the .sh is missing from Generated.xcconfig');
       }
     });
   });
@@ -912,11 +853,7 @@ void main() {
     ]) {
       test('$relativePath wires the SPM umbrella package', () {
         final File file = fs.file(relativePath);
-        expect(
-          file.existsSync(),
-          isTrue,
-          reason: 'expected to find $relativePath from package root',
-        );
+        expect(file.existsSync(), isTrue, reason: 'expected to find $relativePath from package root');
         final String pbxproj = file.readAsStringSync();
 
         // objectVersion >= 56 is required for XCLocalSwiftPackageReference.
@@ -983,11 +920,8 @@ void main() {
     ]) {
       test('$relativePath fails the build on a mode mismatch', () {
         final File file = fs.file(relativePath);
-        expect(
-          file.existsSync(),
-          isTrue,
-          reason: 'expected to find $relativePath from package root',
-        );
+        expect(file.existsSync(), isTrue,
+            reason: 'expected to find $relativePath from package root');
         final String pbxproj = file.readAsStringSync();
 
         // The phase exists and is wired into the target, not just defined.
@@ -1000,26 +934,20 @@ void main() {
 
         // It reads the staged mode and fails, rather than only warning: a
         // warning scrolls past in an archive log and the bad build still ships.
-        final int guardStart = pbxproj.indexOf('name = "Check Flutter build mode";');
+        final int guardStart =
+            pbxproj.indexOf('name = "Check Flutter build mode";');
         final int guardEnd = pbxproj.indexOf('};', guardStart);
         final String guard = pbxproj.substring(guardStart, guardEnd);
-        expect(
-          guard,
-          contains(r'STAGED=\"${FLUTTER_STAGED_BUILD_MODE}\"'),
-          reason:
-              'the marker must not be FLUTTER_BUILD_MODE, which is '
-              "upstream's user-facing override and can be set at target "
-              'level, shadowing Generated.xcconfig',
-        );
+        expect(guard, contains(r'STAGED=\"${FLUTTER_STAGED_BUILD_MODE}\"'),
+            reason: 'the marker must not be FLUTTER_BUILD_MODE, which is '
+                "upstream's user-facing override and can be set at target "
+                'level, shadowing Generated.xcconfig');
         // The payload check is what survives a stale marker, so assert it is
         // present rather than trusting the marker comparison alone.
         expect(guard, contains('kernel_blob.bin'));
         expect(guard, contains('exit 1'));
-        expect(
-          guard,
-          contains('flutter-tvos build tvos --'),
-          reason: 'the error must tell the user how to fix it',
-        );
+        expect(guard, contains('flutter-tvos build tvos --'),
+            reason: 'the error must tell the user how to fix it');
 
         // It has to run before the phases that copy the payload in, otherwise
         // a failing build has already written the wrong engine into the bundle.
@@ -1038,18 +966,21 @@ void main() {
   group('pbxprojLacksBuildModeGuard', () {
     test('true for a project without the phase', () {
       expect(
-        NativeTvosBundle.pbxprojLacksBuildModeGuard('\t\t\t\tname = "Embed App.framework";\n'),
+        NativeTvosBundle.pbxprojLacksBuildModeGuard(
+            '\t\t\t\tname = "Embed App.framework";\n'),
         isTrue,
       );
     });
 
     test('false once the phase is present', () {
       expect(
-        NativeTvosBundle.pbxprojLacksBuildModeGuard('\t\t\t\tname = "Check Flutter build mode";\n'),
+        NativeTvosBundle.pbxprojLacksBuildModeGuard(
+            '\t\t\t\tname = "Check Flutter build mode";\n'),
         isFalse,
       );
     });
   });
+
 
   // Asserting on the phase's *text* only proves the strings are still there.
   // The thing that protects a release build is what the shell does, so run it:
@@ -1092,7 +1023,8 @@ void main() {
       String? platformName,
       bool optOut = false,
     }) {
-      final Directory projectDir = fs.systemTempDirectory.createTempSync('flutter_tvos_guard.');
+      final Directory projectDir =
+          fs.systemTempDirectory.createTempSync('flutter_tvos_guard.');
       addTearDown(() => projectDir.deleteSync(recursive: true));
       final File file = projectDir.childFile('check_flutter_build_mode.sh')
         ..writeAsStringSync(script);
@@ -1109,18 +1041,14 @@ void main() {
             .childFile('kernel_blob.bin')
             .createSync(recursive: true);
       }
-      return Process.runSync(
-        '/bin/sh',
-        <String>[file.path],
-        environment: <String, String>{
-          'CONFIGURATION': configuration,
-          'PROJECT_DIR': projectDir.path,
-          'FLUTTER_STAGED_BUILD_MODE': ?stagedMode,
-          'FLUTTER_STAGED_SDK': ?stagedSdk,
-          'PLATFORM_NAME': ?platformName,
-          if (optOut) 'FLUTTER_STAGED_BUILD_MODE_CHECK': 'off',
-        },
-      );
+      return Process.runSync('/bin/sh', <String>[file.path], environment: <String, String>{
+        'CONFIGURATION': configuration,
+        'PROJECT_DIR': projectDir.path,
+        'FLUTTER_STAGED_BUILD_MODE': ?stagedMode,
+        'FLUTTER_STAGED_SDK': ?stagedSdk,
+        'PLATFORM_NAME': ?platformName,
+        if (optOut) 'FLUTTER_STAGED_BUILD_MODE_CHECK': 'off',
+      });
     }
 
     for (final relativePath in <String>[
@@ -1138,43 +1066,32 @@ void main() {
         // build ships the JIT engine, which cannot start under a distribution
         // signature.
         test('fails a Release build staged for debug', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Release',
-            stagedMode: 'debug',
-          );
+          final ProcessResult result =
+              runGuard(script, configuration: 'Release', stagedMode: 'debug');
           expect(result.exitCode, 1);
           expect(result.stdout, contains('error: '));
           expect(result.stdout, contains('flutter-tvos build tvos --release'));
         });
 
         test('passes a Release build staged for release', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Release',
-            stagedMode: 'release',
-          );
+          final ProcessResult result =
+              runGuard(script, configuration: 'Release', stagedMode: 'release');
           expect(result.exitCode, 0, reason: result.stdout.toString());
         });
 
         test('passes a Debug build staged for debug', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Debug',
-            stagedMode: 'debug',
-            aotPayloadStaged: false,
-          );
+          final ProcessResult result = runGuard(script,
+              configuration: 'Debug',
+              stagedMode: 'debug',
+              aotPayloadStaged: false);
           expect(result.exitCode, 0, reason: result.stdout.toString());
         });
 
         // The CLI drives profile builds through the Release configuration, so
         // this pairing is normal and the payload is AOT either way.
         test('only warns for a Release build staged for profile', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Release',
-            stagedMode: 'profile',
-          );
+          final ProcessResult result =
+              runGuard(script, configuration: 'Release', stagedMode: 'profile');
           expect(result.exitCode, 0);
           expect(result.stdout, contains('warning: '));
           expect(result.stdout, contains('profile'));
@@ -1185,11 +1102,8 @@ void main() {
         // this phase. Under Debug the cost of guessing wrong is a launch
         // failure on a device in your hand, so it warns...
         test('only warns for a Debug build with no staged mode recorded', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Debug',
-            aotPayloadStaged: false,
-          );
+          final ProcessResult result = runGuard(script,
+              configuration: 'Debug', aotPayloadStaged: false);
           expect(result.exitCode, 0);
           expect(result.stdout, contains('warning: '));
         });
@@ -1199,26 +1113,28 @@ void main() {
         // ever deletes App.framework, so a release one survives any number of
         // debug builds and is still sitting there.
         test('fails a Release build with no staged mode recorded', () {
-          final ProcessResult result = runGuard(script, configuration: 'Release');
+          final ProcessResult result =
+              runGuard(script, configuration: 'Release');
           expect(result.exitCode, 1);
           expect(result.stdout, contains('error: '));
         });
 
-        test('fails an unrecorded Release build even with App.framework staged', () {
-          final ProcessResult result = runGuard(script, configuration: 'Release');
+        test('fails an unrecorded Release build even with App.framework staged',
+            () {
+          final ProcessResult result = runGuard(script,
+              configuration: 'Release');
           expect(result.exitCode, 1);
         });
 
         // The payload check exists because the marker can go stale while what
         // is on disk cannot: a kernel_blob under a non-debug configuration is
         // proof of a JIT payload whatever the marker claims.
-        test('fails a Release build with a JIT payload despite a release marker', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Release',
-            stagedMode: 'release',
-            jitPayloadStaged: true,
-          );
+        test('fails a Release build with a JIT payload despite a release marker',
+            () {
+          final ProcessResult result = runGuard(script,
+              configuration: 'Release',
+              stagedMode: 'release',
+              jitPayloadStaged: true);
           expect(result.exitCode, 1);
           expect(result.stdout, contains('kernel_blob.bin'));
         });
@@ -1226,25 +1142,21 @@ void main() {
         // A simulator payload archives for a device just as quietly as a debug
         // one ships under Release.
         test('fails when the staged SDK does not match the platform', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Release',
-            stagedMode: 'release',
-            stagedSdk: 'appletvsimulator',
-            platformName: 'appletvos',
-          );
+          final ProcessResult result = runGuard(script,
+              configuration: 'Release',
+              stagedMode: 'release',
+              stagedSdk: 'appletvsimulator',
+              platformName: 'appletvos');
           expect(result.exitCode, 1);
           expect(result.stdout, contains('appletvsimulator'));
         });
 
         test('passes when the staged SDK matches the platform', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Release',
-            stagedMode: 'release',
-            stagedSdk: 'appletvos',
-            platformName: 'appletvos',
-          );
+          final ProcessResult result = runGuard(script,
+              configuration: 'Release',
+              stagedMode: 'release',
+              stagedSdk: 'appletvos',
+              platformName: 'appletvos');
           expect(result.exitCode, 0, reason: result.stdout.toString());
         });
 
@@ -1252,64 +1164,49 @@ void main() {
         // Release only, or deleting the Profile arm outright, previously left
         // every test green.
         test('fails a Debug build staged for release', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Debug',
-            stagedMode: 'release',
-          );
+          final ProcessResult result =
+              runGuard(script, configuration: 'Debug', stagedMode: 'release');
           expect(result.exitCode, 1);
         });
 
         test('fails a Debug build staged for profile', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Debug',
-            stagedMode: 'profile',
-          );
+          final ProcessResult result =
+              runGuard(script, configuration: 'Debug', stagedMode: 'profile');
           expect(result.exitCode, 1);
         });
 
         test('fails a Profile build staged for debug', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Profile',
-            stagedMode: 'debug',
-          );
+          final ProcessResult result =
+              runGuard(script, configuration: 'Profile', stagedMode: 'debug');
           expect(result.exitCode, 1);
         });
 
         test('passes a Profile build staged for profile', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Profile',
-            stagedMode: 'profile',
-          );
+          final ProcessResult result =
+              runGuard(script, configuration: 'Profile', stagedMode: 'profile');
           expect(result.exitCode, 0, reason: result.stdout.toString());
         });
 
         test('skips when CONFIGURATION is unset', () {
-          final ProcessResult result = runGuard(script, configuration: '', stagedMode: 'debug');
+          final ProcessResult result =
+              runGuard(script, configuration: '', stagedMode: 'debug');
           expect(result.exitCode, 0);
           expect(result.stdout, contains('warning: '));
         });
 
         test('honours the opt-out setting', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Release',
-            stagedMode: 'debug',
-            optOut: true,
-          );
+          final ProcessResult result = runGuard(script,
+              configuration: 'Release',
+              stagedMode: 'debug',
+              optOut: true);
           expect(result.exitCode, 0);
         });
 
         test('fails a Release build with no App.framework staged', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Release',
-            stagedMode: 'release',
-            aotPayloadStaged: false,
-          );
+          final ProcessResult result = runGuard(script,
+              configuration: 'Release',
+              stagedMode: 'release',
+              aotPayloadStaged: false);
           expect(result.exitCode, 1);
           expect(result.stdout, contains('App.framework'));
         });
@@ -1317,11 +1214,8 @@ void main() {
         // Flavors add configurations we know nothing about; guessing wrong
         // there would fail builds that are perfectly fine.
         test('skips a configuration it does not recognize', () {
-          final ProcessResult result = runGuard(
-            script,
-            configuration: 'Staging',
-            stagedMode: 'debug',
-          );
+          final ProcessResult result = runGuard(script,
+              configuration: 'Staging', stagedMode: 'debug');
           expect(result.exitCode, 0);
           expect(result.stdout, contains('skipping'));
           // warning, not note: note is dropped by xcbeautify and most CI filters.
@@ -1330,4 +1224,5 @@ void main() {
       });
     }
   });
+
 }

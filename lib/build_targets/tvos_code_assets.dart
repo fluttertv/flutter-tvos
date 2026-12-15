@@ -16,7 +16,8 @@ import 'package:flutter_tools/src/features.dart' show featureFlags;
 import 'package:flutter_tools/src/globals.dart' as globals;
 import 'package:flutter_tools/src/isolated/native_assets/dart_hook_result.dart';
 import 'package:flutter_tools/src/isolated/native_assets/macos/native_assets_host.dart';
-import 'package:flutter_tools/src/isolated/native_assets/native_assets.dart' show FlutterCodeAsset;
+import 'package:flutter_tools/src/isolated/native_assets/native_assets.dart'
+    show FlutterCodeAsset;
 import 'package:flutter_tools/src/isolated/native_assets/native_assets_manifest.dart';
 import 'package:meta/meta.dart' show immutable, visibleForTesting;
 
@@ -174,7 +175,9 @@ const Set<String> _reservedFrameworkNames = <String>{'flutter', 'app'};
 /// Fails the build when a code asset would be bundled as `Flutter.framework`
 /// or `App.framework`, which would overwrite the engine or the app's Dart code.
 @visibleForTesting
-void checkReservedFrameworkNames(Map<FlutterCodeAsset, FlutterCodeAssetTargetLocation> locations) {
+void checkReservedFrameworkNames(
+  Map<FlutterCodeAsset, FlutterCodeAssetTargetLocation> locations,
+) {
   final clashes = <String>[
     for (final MapEntry<FlutterCodeAsset, FlutterCodeAssetTargetLocation> entry
         in locations.entries)
@@ -205,8 +208,8 @@ Map<Uri, String> codeAssetBundleIdentifiers(Iterable<Uri> frameworks) {
   return <Uri, String>{
     for (final Uri framework in frameworks)
       framework: () {
-        final String base = '$kCodeAssetBundleIdentifierPrefix${framework.pathSegments.last}'
-            .replaceAll('_', '-');
+        final String base =
+            '$kCodeAssetBundleIdentifierPrefix${framework.pathSegments.last}'.replaceAll('_', '-');
         var id = base;
         for (var i = 1; taken.contains(id.toLowerCase()); i++) {
           id = '$base-$i';
@@ -280,9 +283,9 @@ String? readTvosDeploymentTarget(Directory tvosProjectDir) {
     if (!pbxproj.existsSync()) {
       return null;
     }
-    return RegExp(
-      r'TVOS_DEPLOYMENT_TARGET\s*=\s*([\d.]+)',
-    ).firstMatch(pbxproj.readAsStringSync())?.group(1);
+    return RegExp(r'TVOS_DEPLOYMENT_TARGET\s*=\s*([\d.]+)')
+        .firstMatch(pbxproj.readAsStringSync())
+        ?.group(1);
   } on FileSystemException {
     return null;
   }
@@ -376,12 +379,13 @@ Future<List<File>> installTvosCodeAssets({
 
   // As upstream: a library loaded from the process, the executable or the
   // system has nothing to bundle and only a manifest entry.
-  final Map<Uri, List<FlutterCodeAsset>> frameworks =
-      fatAssetTargetLocations(<FlutterCodeAsset, FlutterCodeAssetTargetLocation>{
-        for (final MapEntry<FlutterCodeAsset, FlutterCodeAssetTargetLocation> entry
-            in locations.entries)
-          if (entry.key.codeAsset.linkMode is DynamicLoadingBundled) entry.key: entry.value,
-      });
+  final Map<Uri, List<FlutterCodeAsset>> frameworks = fatAssetTargetLocations(
+    <FlutterCodeAsset, FlutterCodeAssetTargetLocation>{
+      for (final MapEntry<FlutterCodeAsset, FlutterCodeAssetTargetLocation> entry
+          in locations.entries)
+        if (entry.key.codeAsset.linkMode is DynamicLoadingBundled) entry.key: entry.value,
+    },
+  );
 
   if (!targetDirectory.existsSync()) {
     targetDirectory.createSync(recursive: true);

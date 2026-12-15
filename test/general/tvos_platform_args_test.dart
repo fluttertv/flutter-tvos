@@ -31,31 +31,23 @@ void main() {
     });
 
     test('--platforms tvos (space form) is handled', () {
-      expect(expandTvosPlatformArgs(<String>['create', '--platforms', 'tvos', '.']), <String>[
-        'create',
-        '.',
-        '--tvos-only',
-      ]);
+      expect(
+        expandTvosPlatformArgs(<String>['create', '--platforms', 'tvos', '.']),
+        <String>['create', '.', '--tvos-only'],
+      );
     });
 
     test('--platforms=tvos,ios keeps ios, drops tvos, no strip', () {
-      expect(expandTvosPlatformArgs(<String>['create', '--platforms=tvos,ios', '.']), <String>[
-        'create',
-        '.',
-        '--platforms=ios',
-      ]);
+      expect(
+        expandTvosPlatformArgs(<String>['create', '--platforms=tvos,ios', '.']),
+        <String>['create', '.', '--platforms=ios'],
+      );
     });
 
     test('repeated --platforms tokens are merged', () {
       expect(
-        expandTvosPlatformArgs(<String>[
-          'create',
-          '--platforms',
-          'tvos',
-          '--platforms',
-          'macos',
-          '.',
-        ]),
+        expandTvosPlatformArgs(
+            <String>['create', '--platforms', 'tvos', '--platforms', 'macos', '.']),
         <String>['create', '.', '--platforms=macos'],
       );
     });

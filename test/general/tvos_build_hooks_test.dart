@@ -151,7 +151,10 @@ class _RecordingBuildRunner implements FlutterNativeAssetsBuildRunner {
         for (final extension in extensions) ...extension.outputFiles(assets),
       ]);
     }
-    return FakeFlutterNativeAssetsBuilderResult(encodedAssets: assets, dependencies: dependencies);
+    return FakeFlutterNativeAssetsBuilderResult(
+      encodedAssets: assets,
+      dependencies: dependencies,
+    );
   }
 
   @override
@@ -176,7 +179,8 @@ const _hostTools = <String>['clang', 'ar', 'ld'];
 /// because the environment carries none.
 class _FakeXcode extends Fake implements Xcode {
   @override
-  Future<String> sdkLocation(EnvironmentType environmentType) async => '/sdk/iPhoneOS.sdk';
+  Future<String> sdkLocation(EnvironmentType environmentType) async =>
+      '/sdk/iPhoneOS.sdk';
 }
 
 void main() {
@@ -187,7 +191,10 @@ void main() {
     fileSystem.file('pubspec.yaml')
       ..createSync()
       ..writeAsStringSync('name: example\n');
-    writePackageConfigFiles(directory: fileSystem.currentDirectory, mainLibName: 'example');
+    writePackageConfigFiles(
+      directory: fileSystem.currentDirectory,
+      mainLibName: 'example',
+    );
   });
 
   /// [sdkRoot] null stands for the environment a resident session assembles,
@@ -216,99 +223,83 @@ void main() {
   }
 
   group('TvosBuildHooks', () {
-    testUsingContext(
-      'tells the hook what it is building for',
-      () async {
-        final runner = _RecordingBuildRunner();
+    testUsingContext('tells the hook what it is building for', () async {
+      final runner = _RecordingBuildRunner();
 
-        await TvosBuildHooks(buildRunner: runner).build(buildEnv());
+      await TvosBuildHooks(buildRunner: runner).build(buildEnv());
 
-        final BuildInput? recorded = runner.lastInput;
-        expect(recorded, isNotNull, reason: 'no hook was invoked at all');
-        final BuildInput seen = recorded!;
-        expect(
-          seen.config.buildCodeAssets,
-          isTrue,
-          reason:
-              'without code assets the input carries no target OS, and a '
-              'package that reads one falls back to its OS-less default',
-        );
-        // Read off the wire rather than through `config.code`: the wire is what
-        // a hook sees, whichever code_assets it resolved. One on 1.x throws on
-        // the name when it parses it; one on 2.x reads it as an `OS`.
-        final code =
-            (seen.config.json['extensions']! as Map<String, Object?>)['code_assets']!
-                as Map<String, Object?>;
-        expect(
-          code['target_os'],
-          'tvos',
-          reason:
-              'tvOS is its own platform, and a hook told `ios` cannot '
-              'tell the difference or ask',
-        );
-        expect(code['target_architecture'], Architecture.arm64.name);
-        // And through the typed accessor, as a hook on code_assets 2.x reads it.
-        expect(seen.config.code.targetOS, OS.fromString('tvos'));
-        expect(
-          code.containsKey('ios'),
-          isFalse,
-          reason:
-              'an iPhone SDK and deployment target describe a platform this '
-              'is not',
-        );
-        expect(seen.config.buildDataAssets, isTrue);
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-        FeatureFlags: () =>
-            TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
-      },
-    );
+      final BuildInput? recorded = runner.lastInput;
+      expect(recorded, isNotNull, reason: 'no hook was invoked at all');
+      final BuildInput seen = recorded!;
+      expect(
+        seen.config.buildCodeAssets,
+        isTrue,
+        reason: 'without code assets the input carries no target OS, and a '
+            'package that reads one falls back to its OS-less default',
+      );
+      // Read off the wire rather than through `config.code`: the wire is what
+      // a hook sees, whichever code_assets it resolved. One on 1.x throws on
+      // the name when it parses it; one on 2.x reads it as an `OS`.
+      final code = (seen.config.json['extensions']! as Map<String, Object?>)['code_assets']!
+          as Map<String, Object?>;
+      expect(
+        code['target_os'],
+        'tvos',
+        reason: 'tvOS is its own platform, and a hook told `ios` cannot '
+            'tell the difference or ask',
+      );
+      expect(code['target_architecture'], Architecture.arm64.name);
+      // And through the typed accessor, as a hook on code_assets 2.x reads it.
+      expect(seen.config.code.targetOS, OS.fromString('tvos'));
+      expect(
+        code.containsKey('ios'),
+        isFalse,
+        reason: 'an iPhone SDK and deployment target describe a platform this '
+            'is not',
+      );
+      expect(seen.config.buildDataAssets, isTrue);
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+      FeatureFlags: () => TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
+    });
 
-    testUsingContext(
-      'falls back to the iOS family when the name is refused',
-      () async {
-        // A hook that dies on an unfamiliar target OS is the common case today:
-        // code_assets parsed `target_os` eagerly until 2.0.0. The build has to
-        // keep working, so the pass is retried under the name such a hook can
-        // read — which is what tvOS builds asked for before this.
-        final runner = _RecordingBuildRunner(failuresBeforeSuccess: 1);
-        final logger = BufferLogger.test();
+    testUsingContext('falls back to the iOS family when the name is refused', () async {
+      // A hook that dies on an unfamiliar target OS is the common case today:
+      // code_assets parsed `target_os` eagerly until 2.0.0. The build has to
+      // keep working, so the pass is retried under the name such a hook can
+      // read — which is what tvOS builds asked for before this.
+      final runner = _RecordingBuildRunner(failuresBeforeSuccess: 1);
+      final logger = BufferLogger.test();
 
-        await TvosBuildHooks(buildRunner: runner).build(buildEnv(logger: logger));
+      await TvosBuildHooks(buildRunner: runner).build(buildEnv(logger: logger));
 
-        expect(runner.inputs, hasLength(2), reason: 'the pass was not retried');
-        // The hooks have just printed a stack trace; an unexplained second
-        // attempt after one reads as a broken build.
-        expect(logger.statusText, contains('Retrying as the iOS family'));
-        expect(
-          logger.statusText,
-          contains('That is a guess'),
-          reason:
-              'every failure kind arrives here as a null, so the retry must '
-              'not claim to know which one it was',
-        );
-        Map<String, Object?> code(BuildInput input) =>
-            (input.config.json['extensions']! as Map<String, Object?>)['code_assets']!
-                as Map<String, Object?>;
-        expect(code(runner.inputs.first)['target_os'], 'tvos');
-        expect(code(runner.inputs.last)['target_os'], 'ios');
-        expect(
-          code(runner.inputs.last).containsKey('ios'),
-          isTrue,
-          reason:
-              'a hook told `ios` goes on to read the iOS config, so the '
-              'fallback has to be a faithful iOS input and not just an iOS name',
-        );
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-        FeatureFlags: () =>
-            TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
-      },
-    );
+      expect(runner.inputs, hasLength(2), reason: 'the pass was not retried');
+      // The hooks have just printed a stack trace; an unexplained second
+      // attempt after one reads as a broken build.
+      expect(logger.statusText, contains('Retrying as the iOS family'));
+      expect(
+        logger.statusText,
+        contains('That is a guess'),
+        reason: 'every failure kind arrives here as a null, so the retry must '
+            'not claim to know which one it was',
+      );
+      Map<String, Object?> code(BuildInput input) =>
+          (input.config.json['extensions']! as Map<String, Object?>)['code_assets']!
+              as Map<String, Object?>;
+      expect(code(runner.inputs.first)['target_os'], 'tvos');
+      expect(code(runner.inputs.last)['target_os'], 'ios');
+      expect(
+        code(runner.inputs.last).containsKey('ios'),
+        isTrue,
+        reason: 'a hook told `ios` goes on to read the iOS config, so the '
+            'fallback has to be a faithful iOS input and not just an iOS name',
+      );
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+      FeatureFlags: () => TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
+    });
 
     final EncodedAsset dataAsset = DataAsset(
       package: 'some_package',
@@ -326,260 +317,216 @@ void main() {
         json.decode(env.buildDir.childFile(LinkHooks.resultFilename).readAsStringSync())
             as Map<String, Object?>;
 
-    testUsingContext(
-      'keeps the data assets and the code assets of the tvOS pass',
-      () async {
-        // Every other test here drives a runner that produces nothing, so none of
-        // them can see what this pass does with what a hook returns. Without an
-        // asset in flight, inverting the `isDataAsset` filter — which is the
-        // original bug, an app shipping no generated assets — leaves the suite
-        // green.
-        final runner = _RecordingBuildRunner(
-          assets: <EncodedAsset>[dataAsset, codeAsset],
-          dependencies: <Uri>[Uri.file('/tmp/shader.glsl')],
-        );
-        final Environment env = buildEnv();
+    testUsingContext('keeps the data assets and the code assets of the tvOS pass', () async {
+      // Every other test here drives a runner that produces nothing, so none of
+      // them can see what this pass does with what a hook returns. Without an
+      // asset in flight, inverting the `isDataAsset` filter — which is the
+      // original bug, an app shipping no generated assets — leaves the suite
+      // green.
+      final runner = _RecordingBuildRunner(
+        assets: <EncodedAsset>[dataAsset, codeAsset],
+        dependencies: <Uri>[Uri.file('/tmp/shader.glsl')],
+      );
+      final Environment env = buildEnv();
 
-        await TvosBuildHooks(buildRunner: runner).build(env);
+      await TvosBuildHooks(buildRunner: runner).build(env);
 
-        expect(
-          written(env)['data_assets'],
-          hasLength(1),
-          reason: 'the data asset a hook produced has to reach CopyFlutterBundle',
-        );
-        final codeAssets = written(env)['code_assets']! as List<Object?>;
-        expect(
-          codeAssets,
-          hasLength(1),
-          reason: 'a library a hook built for tvOS has to reach TvosInstallCodeAssets',
-        );
-        expect(
-          (codeAssets.single! as Map<String, Object?>)['os'],
-          'tvos',
-          reason:
-              'recorded as what the hook was told; only the manifest uses the '
-              "engine's key",
-        );
-        expect(written(env)['dependencies'], hasLength(1));
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-        FeatureFlags: () =>
-            TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
-      },
-    );
+      expect(
+        written(env)['data_assets'],
+        hasLength(1),
+        reason: 'the data asset a hook produced has to reach CopyFlutterBundle',
+      );
+      final codeAssets = written(env)['code_assets']! as List<Object?>;
+      expect(
+        codeAssets,
+        hasLength(1),
+        reason: 'a library a hook built for tvOS has to reach TvosInstallCodeAssets',
+      );
+      expect(
+        (codeAssets.single! as Map<String, Object?>)['os'],
+        'tvos',
+        reason: 'recorded as what the hook was told; only the manifest uses the '
+            "engine's key",
+      );
+      expect(written(env)['dependencies'], hasLength(1));
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+      FeatureFlags: () => TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
+    });
 
-    testUsingContext(
-      'drops the code assets of the iOS-family retry',
-      () async {
-        // The retry tells a hook `ios` with an iPhone SDK, so what it builds is an
-        // iPhone library. Its data assets are why it exists; its code assets
-        // would not load on tvOS.
-        final runner = _RecordingBuildRunner(
-          failuresBeforeSuccess: 1,
-          assets: <EncodedAsset>[dataAsset, codeAsset],
-        );
-        final logger = BufferLogger.test();
-        final Environment env = buildEnv(logger: logger);
+    testUsingContext('drops the code assets of the iOS-family retry', () async {
+      // The retry tells a hook `ios` with an iPhone SDK, so what it builds is an
+      // iPhone library. Its data assets are why it exists; its code assets
+      // would not load on tvOS.
+      final runner = _RecordingBuildRunner(
+        failuresBeforeSuccess: 1,
+        assets: <EncodedAsset>[dataAsset, codeAsset],
+      );
+      final logger = BufferLogger.test();
+      final Environment env = buildEnv(logger: logger);
 
-        await TvosBuildHooks(buildRunner: runner).build(env);
+      await TvosBuildHooks(buildRunner: runner).build(env);
 
-        expect(runner.inputs, hasLength(2), reason: 'the pass was not retried');
-        expect(written(env)['code_assets'], isEmpty);
-        expect(written(env)['data_assets'], hasLength(1));
-        expect(
-          logger.warningText,
-          contains('Discarding 1 code asset(s) from the iOS-family retry'),
-          reason:
-              'a library the app may call is missing; that is not a trace-level '
-              'fact, and "none existed" and "dropped" must not look the same',
-        );
-        expect(logger.warningText, contains('package:some_package/native.dylib'));
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-        FeatureFlags: () =>
-            TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
-      },
-    );
+      expect(runner.inputs, hasLength(2), reason: 'the pass was not retried');
+      expect(written(env)['code_assets'], isEmpty);
+      expect(written(env)['data_assets'], hasLength(1));
+      expect(
+        logger.warningText,
+        contains('Discarding 1 code asset(s) from the iOS-family retry'),
+        reason: 'a library the app may call is missing; that is not a trace-level '
+            'fact, and "none existed" and "dropped" must not look the same',
+      );
+      expect(logger.warningText, contains('package:some_package/native.dylib'));
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+      FeatureFlags: () => TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
+    });
 
-    testUsingContext(
-      'drops the code assets with native assets turned off',
-      () async {
-        final runner = _RecordingBuildRunner(assets: <EncodedAsset>[dataAsset, codeAsset]);
-        final logger = BufferLogger.test();
-        final Environment env = buildEnv(logger: logger);
+    testUsingContext('drops the code assets with native assets turned off', () async {
+      final runner = _RecordingBuildRunner(assets: <EncodedAsset>[dataAsset, codeAsset]);
+      final logger = BufferLogger.test();
+      final Environment env = buildEnv(logger: logger);
 
-        await TvosBuildHooks(buildRunner: runner).build(env);
+      await TvosBuildHooks(buildRunner: runner).build(env);
 
-        expect(written(env)['code_assets'], isEmpty);
-        expect(written(env)['data_assets'], hasLength(1));
-        expect(logger.warningText, contains('--enable-native-assets'));
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-        FeatureFlags: () => TestFeatureFlags(isDartDataAssetsEnabled: true),
-      },
-    );
+      expect(written(env)['code_assets'], isEmpty);
+      expect(written(env)['data_assets'], hasLength(1));
+      expect(logger.warningText, contains('--enable-native-assets'));
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+      FeatureFlags: () => TestFeatureFlags(isDartDataAssetsEnabled: true),
+    });
 
-    testUsingContext(
-      'does not run the hooks when data assets are off',
-      () async {
-        // The product of this pass is data assets; with them off there is nothing
-        // to collect, and running every hook to collect it costs time and can
-        // fail the build outright. The feature is off by default, so this is the
-        // path most installs take.
-        final runner = _RecordingBuildRunner();
-        final logger = BufferLogger.test();
+    testUsingContext('does not run the hooks when data assets are off', () async {
+      // The product of this pass is data assets; with them off there is nothing
+      // to collect, and running every hook to collect it costs time and can
+      // fail the build outright. The feature is off by default, so this is the
+      // path most installs take.
+      final runner = _RecordingBuildRunner();
+      final logger = BufferLogger.test();
 
-        await TvosBuildHooks(buildRunner: runner).build(buildEnv(logger: logger));
+      await TvosBuildHooks(buildRunner: runner).build(buildEnv(logger: logger));
 
-        expect(runner.inputs, isEmpty, reason: 'no hook should have been invoked');
-        expect(logger.warningText, contains('some_package'));
-        expect(
-          logger.warningText,
-          contains('flutter config --enable-dart-data-assets'),
-          reason: 'the warning has to name the one command that fixes it',
-        );
-        expect(
-          logger.warningText,
-          contains('native library'),
-          reason:
-              'a package shipping a dart:ffi library loses it too, and that '
-              'fails at runtime rather than rendering wrong',
-        );
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-        FeatureFlags: () => TestFeatureFlags(isNativeAssetsEnabled: true),
-      },
-    );
+      expect(runner.inputs, isEmpty, reason: 'no hook should have been invoked');
+      expect(logger.warningText, contains('some_package'));
+      expect(
+        logger.warningText,
+        contains('flutter config --enable-dart-data-assets'),
+        reason: 'the warning has to name the one command that fixes it',
+      );
+      expect(
+        logger.warningText,
+        contains('native library'),
+        reason: 'a package shipping a dart:ffi library loses it too, and that '
+            'fails at runtime rather than rendering wrong',
+      );
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+      FeatureFlags: () => TestFeatureFlags(isNativeAssetsEnabled: true),
+    });
 
-    testUsingContext(
-      'the fallback keeps device and simulator apart',
-      () async {
-        // The primary path cannot: `target_os` is `tvos` and the architecture is
-        // arm64 for both, and the protocol has no tvOS sub-config to carry the
-        // difference, so a device build and a simulator build hand a hook
-        // byte-identical input. The fallback is the one path where it survives,
-        // through the SDK root, and that is worth holding down — it is a live
-        // property that could regress without anything else noticing.
-        Future<Object?> sdkFor(String root) async {
-          final runner = _RecordingBuildRunner(failuresBeforeSuccess: 1);
-          await TvosBuildHooks(buildRunner: runner).build(buildEnv(sdkRoot: root));
-          final code =
-              (runner.inputs.last.config.json['extensions']! as Map)['code_assets']! as Map;
-          return (code['ios']! as Map)['target_sdk'];
-        }
-
-        expect(await sdkFor('/sdk/AppleTVOS.sdk'), 'iphoneos');
-        expect(await sdkFor('/sdk/iPhoneSimulator.sdk'), 'iphonesimulator');
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-        FeatureFlags: () =>
-            TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
-        Xcode: () => _FakeXcode(),
-      },
-    );
-
-    testUsingContext(
-      'writes the result where CopyFlutterBundle reads it',
-      () async {
-        final runner = _RecordingBuildRunner();
-        final Environment env = buildEnv();
-
-        await TvosBuildHooks(buildRunner: runner).build(env);
-
-        expect(env.buildDir.childFile(LinkHooks.resultFilename).existsSync(), isTrue);
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-        FeatureFlags: () =>
-            TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
-      },
-    );
-
-    testUsingContext(
-      'falls back without an SDK root on the environment',
-      () async {
-        // A resident session's Environment carries `kTargetFile` and `kBuildMode`
-        // and nothing else, so requiring `kSdkRoot` meant `run` threw
-        // `MissingDefineException` the moment the fallback fired — not a
-        // `ToolExit`, uncaught, and worded as a missing define rather than as a
-        // package that could not be told an OS name. The fallback has to be able
-        // to derive one.
+    testUsingContext('the fallback keeps device and simulator apart', () async {
+      // The primary path cannot: `target_os` is `tvos` and the architecture is
+      // arm64 for both, and the protocol has no tvOS sub-config to carry the
+      // difference, so a device build and a simulator build hand a hook
+      // byte-identical input. The fallback is the one path where it survives,
+      // through the SDK root, and that is worth holding down — it is a live
+      // property that could regress without anything else noticing.
+      Future<Object?> sdkFor(String root) async {
         final runner = _RecordingBuildRunner(failuresBeforeSuccess: 1);
+        await TvosBuildHooks(buildRunner: runner).build(buildEnv(sdkRoot: root));
+        final code =
+            (runner.inputs.last.config.json['extensions']! as Map)['code_assets']! as Map;
+        return (code['ios']! as Map)['target_sdk'];
+      }
 
-        await TvosBuildHooks(buildRunner: runner).build(buildEnv(sdkRoot: null));
+      expect(await sdkFor('/sdk/AppleTVOS.sdk'), 'iphoneos');
+      expect(await sdkFor('/sdk/iPhoneSimulator.sdk'), 'iphonesimulator');
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+      FeatureFlags: () => TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
+      Xcode: () => _FakeXcode(),
+    });
 
-        expect(runner.inputs, hasLength(2), reason: 'the pass was not retried');
-        final code = (runner.inputs.last.config.json['extensions']! as Map)['code_assets']! as Map;
-        expect(code['target_os'], 'ios');
-        expect(
-          code['ios'],
-          isNotNull,
-          reason: 'the derived config still has to be a faithful iOS input',
-        );
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-        FeatureFlags: () =>
-            TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
-        Xcode: () => _FakeXcode(),
-      },
-    );
+    testUsingContext('writes the result where CopyFlutterBundle reads it', () async {
+      final runner = _RecordingBuildRunner();
+      final Environment env = buildEnv();
 
-    testUsingContext(
-      'the resident runner drives the same pass',
-      () async {
-        // TvosHookRunner had no test at all, which is how the crash above reached
-        // review: nothing exercised the one path that differs from a build.
-        final runner = _RecordingBuildRunner(failuresBeforeSuccess: 1);
+      await TvosBuildHooks(buildRunner: runner).build(env);
 
-        final FlutterHookResult result = await TvosHookRunner(
-          buildRunner: runner,
-        ).runHooks(targetPlatform: TargetPlatform.ios, environment: buildEnv(sdkRoot: null));
+      expect(env.buildDir.childFile(LinkHooks.resultFilename).existsSync(), isTrue);
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+      FeatureFlags: () => TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
+    });
 
-        expect(runner.inputs, hasLength(2));
-        final first =
-            (runner.inputs.first.config.json['extensions']! as Map)['code_assets']! as Map;
-        expect(first['target_os'], 'tvos', reason: 'a reload must name what a build names');
-        expect(result.dataAssets, isEmpty);
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-        FeatureFlags: () =>
-            TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
-        Xcode: () => _FakeXcode(),
-      },
-    );
+    testUsingContext('falls back without an SDK root on the environment', () async {
+      // A resident session's Environment carries `kTargetFile` and `kBuildMode`
+      // and nothing else, so requiring `kSdkRoot` meant `run` threw
+      // `MissingDefineException` the moment the fallback fired — not a
+      // `ToolExit`, uncaught, and worded as a missing define rather than as a
+      // package that could not be told an OS name. The fallback has to be able
+      // to derive one.
+      final runner = _RecordingBuildRunner(failuresBeforeSuccess: 1);
 
-    testUsingContext(
-      'explains itself when a hook cannot build',
-      () async {
-        final runner = _RecordingBuildRunner(alwaysFails: true);
+      await TvosBuildHooks(buildRunner: runner).build(buildEnv(sdkRoot: null));
 
-        await expectLater(
-          TvosBuildHooks(buildRunner: runner).build(buildEnv()),
-          throwsToolExit(message: 'both as tvOS and as the iOS family'),
-        );
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-        FeatureFlags: () =>
-            TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
-      },
-    );
+      expect(runner.inputs, hasLength(2), reason: 'the pass was not retried');
+      final code = (runner.inputs.last.config.json['extensions']! as Map)['code_assets']! as Map;
+      expect(code['target_os'], 'ios');
+      expect(
+        code['ios'],
+        isNotNull,
+        reason: 'the derived config still has to be a faithful iOS input',
+      );
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+      FeatureFlags: () => TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
+      Xcode: () => _FakeXcode(),
+    });
+
+    testUsingContext('the resident runner drives the same pass', () async {
+      // TvosHookRunner had no test at all, which is how the crash above reached
+      // review: nothing exercised the one path that differs from a build.
+      final runner = _RecordingBuildRunner(failuresBeforeSuccess: 1);
+
+      final FlutterHookResult result = await TvosHookRunner(buildRunner: runner).runHooks(
+        targetPlatform: TargetPlatform.ios,
+        environment: buildEnv(sdkRoot: null),
+      );
+
+      expect(runner.inputs, hasLength(2));
+      final first = (runner.inputs.first.config.json['extensions']! as Map)['code_assets']! as Map;
+      expect(first['target_os'], 'tvos', reason: 'a reload must name what a build names');
+      expect(result.dataAssets, isEmpty);
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+      FeatureFlags: () => TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
+      Xcode: () => _FakeXcode(),
+    });
+
+    testUsingContext('explains itself when a hook cannot build', () async {
+      final runner = _RecordingBuildRunner(alwaysFails: true);
+
+      await expectLater(
+        TvosBuildHooks(buildRunner: runner).build(buildEnv()),
+        throwsToolExit(
+          message: 'both as tvOS and as the iOS family',
+        ),
+      );
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+      FeatureFlags: () => TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
+    });
   });
 
   group('re-runs when what the result depends on changes', () {
@@ -627,112 +574,93 @@ void main() {
         json.decode(env.buildDir.childFile('native_assets.json').readAsStringSync())
             as Map<String, Object?>;
 
-    testUsingContext(
-      'turning data assets on picks the hooks up without clean',
-      () async {
-        final runner = _RecordingBuildRunner(assets: <EncodedAsset>[processAsset]);
-        final Environment env = buildEnv();
-        final target = TvosInstallCodeAssets(hooks: TvosBuildHooks(buildRunner: runner));
+    testUsingContext('turning data assets on picks the hooks up without clean', () async {
+      final runner = _RecordingBuildRunner(assets: <EncodedAsset>[processAsset]);
+      final Environment env = buildEnv();
+      final target = TvosInstallCodeAssets(hooks: TvosBuildHooks(buildRunner: runner));
 
-        await buildWith(target, env, dataAssets: false);
-        expect(runner.inputs, isEmpty);
-        expect(manifest(env)['native-assets'], isEmpty);
+      await buildWith(target, env, dataAssets: false);
+      expect(runner.inputs, isEmpty);
+      expect(manifest(env)['native-assets'], isEmpty);
 
-        await buildWith(target, env, dataAssets: true);
-        expect(runner.inputs, isNotEmpty, reason: 'the hooks did not run after the flag went on');
-        expect(
-          (manifest(env)['native-assets']! as Map<String, Object?>)['ios_arm64'],
-          contains('package:some_package/in_process.dart'),
-        );
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-      },
-    );
+      await buildWith(target, env, dataAssets: true);
+      expect(runner.inputs, isNotEmpty, reason: 'the hooks did not run after the flag went on');
+      expect(
+        (manifest(env)['native-assets']! as Map<String, Object?>)['ios_arm64'],
+        contains('package:some_package/in_process.dart'),
+      );
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+    });
 
-    testUsingContext(
-      'turning data assets off removes what was installed',
-      () async {
-        final runner = _RecordingBuildRunner(assets: <EncodedAsset>[processAsset]);
-        final Environment env = buildEnv();
-        final target = TvosInstallCodeAssets(hooks: TvosBuildHooks(buildRunner: runner));
+    testUsingContext('turning data assets off removes what was installed', () async {
+      final runner = _RecordingBuildRunner(assets: <EncodedAsset>[processAsset]);
+      final Environment env = buildEnv();
+      final target = TvosInstallCodeAssets(hooks: TvosBuildHooks(buildRunner: runner));
 
-        await buildWith(target, env, dataAssets: true);
-        expect(manifest(env)['native-assets'], isNotEmpty);
-        // What an earlier build with a bundled library left installed.
-        final Directory framework =
-            env.buildDir
-                .childDirectory(TvosInstallCodeAssets.directoryName)
-                .childDirectory('foo.framework')
-              ..createSync(recursive: true);
+      await buildWith(target, env, dataAssets: true);
+      expect(manifest(env)['native-assets'], isNotEmpty);
+      // What an earlier build with a bundled library left installed.
+      final Directory framework = env.buildDir
+          .childDirectory(TvosInstallCodeAssets.directoryName)
+          .childDirectory('foo.framework')
+        ..createSync(recursive: true);
 
-        await buildWith(target, env, dataAssets: false);
-        expect(manifest(env)['native-assets'], isEmpty);
-        expect(
-          framework.existsSync(),
-          isFalse,
-          reason: 'NativeTvosBundle stages from here, so it must be empty too',
-        );
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-      },
-    );
+      await buildWith(target, env, dataAssets: false);
+      expect(manifest(env)['native-assets'], isEmpty);
+      expect(
+        framework.existsSync(),
+        isFalse,
+        reason: 'NativeTvosBundle stages from here, so it must be empty too',
+      );
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+    });
 
-    testUsingContext(
-      'turning native assets off drops the code assets',
-      () async {
-        final runner = _RecordingBuildRunner(assets: <EncodedAsset>[processAsset]);
-        final Environment env = buildEnv();
-        final target = TvosInstallCodeAssets(hooks: TvosBuildHooks(buildRunner: runner));
+    testUsingContext('turning native assets off drops the code assets', () async {
+      final runner = _RecordingBuildRunner(assets: <EncodedAsset>[processAsset]);
+      final Environment env = buildEnv();
+      final target = TvosInstallCodeAssets(hooks: TvosBuildHooks(buildRunner: runner));
 
-        await buildWith(target, env, dataAssets: true);
-        expect(manifest(env)['native-assets'], isNotEmpty);
+      await buildWith(target, env, dataAssets: true);
+      expect(manifest(env)['native-assets'], isNotEmpty);
 
-        await buildWith(target, env, dataAssets: true, nativeAssets: false);
-        expect(manifest(env)['native-assets'], isEmpty);
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-      },
-    );
+      await buildWith(target, env, dataAssets: true, nativeAssets: false);
+      expect(manifest(env)['native-assets'], isEmpty);
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+    });
 
-    testUsingContext(
-      'a result written by an earlier CLI is not trusted',
-      () async {
-        final runner = _RecordingBuildRunner(assets: <EncodedAsset>[processAsset]);
-        final Environment env = buildEnv();
-        final target = TvosInstallCodeAssets(hooks: TvosBuildHooks(buildRunner: runner));
-        await buildWith(target, env, dataAssets: true);
-        final int runs = runner.inputs.length;
+    testUsingContext('a result written by an earlier CLI is not trusted', () async {
+      final runner = _RecordingBuildRunner(assets: <EncodedAsset>[processAsset]);
+      final Environment env = buildEnv();
+      final target = TvosInstallCodeAssets(hooks: TvosBuildHooks(buildRunner: runner));
+      await buildWith(target, env, dataAssets: true);
+      final int runs = runner.inputs.length;
 
-        // What 1.12.2 left behind: the same result with no code assets, and
-        // stamps that carry no buildKey.
-        final File result = env.buildDir.childFile(LinkHooks.resultFilename);
-        final old = json.decode(result.readAsStringSync()) as Map<String, Object?>;
-        result.writeAsStringSync(
-          json.encode(<String, Object?>{...old, 'code_assets': <Object?>[]}),
-        );
-        for (final name in <String>['tvos_build_hooks', 'tvos_install_code_assets']) {
-          final File stamp = env.buildDir.childFile('$name.stamp');
-          final values = json.decode(stamp.readAsStringSync()) as Map<String, Object?>;
-          expect(values, contains('buildKey'));
-          values.remove('buildKey');
-          stamp.writeAsStringSync(json.encode(values));
-        }
+      // What 1.12.2 left behind: the same result with no code assets, and
+      // stamps that carry no buildKey.
+      final File result = env.buildDir.childFile(LinkHooks.resultFilename);
+      final old = json.decode(result.readAsStringSync()) as Map<String, Object?>;
+      result.writeAsStringSync(json.encode(<String, Object?>{...old, 'code_assets': <Object?>[]}));
+      for (final name in <String>['tvos_build_hooks', 'tvos_install_code_assets']) {
+        final File stamp = env.buildDir.childFile('$name.stamp');
+        final values = json.decode(stamp.readAsStringSync()) as Map<String, Object?>;
+        expect(values, contains('buildKey'));
+        values.remove('buildKey');
+        stamp.writeAsStringSync(json.encode(values));
+      }
 
-        await buildWith(target, env, dataAssets: true);
-        expect(runner.inputs.length, greaterThan(runs), reason: 'the old result was reused');
-        expect(manifest(env)['native-assets'], isNotEmpty);
-      },
-      overrides: <Type, Generator>{
-        FileSystem: () => fileSystem,
-        ProcessManager: () => FakeProcessManager.any(),
-      },
-    );
+      await buildWith(target, env, dataAssets: true);
+      expect(runner.inputs.length, greaterThan(runs), reason: 'the old result was reused');
+      expect(manifest(env)['native-assets'], isNotEmpty);
+    }, overrides: <Type, Generator>{
+      FileSystem: () => fileSystem,
+      ProcessManager: () => FakeProcessManager.any(),
+    });
 
     testWithoutContext('the key names the schema and both flags', () {
       final keys = <String>{
@@ -867,8 +795,7 @@ void main() {
         for (final String tool in _hostTools)
           FakeCommand(command: <String>['xcrun', '--find', tool], stdout: '${temp.path}/$tool\n'),
       ]),
-      FeatureFlags: () =>
-          TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
+      FeatureFlags: () => TestFeatureFlags(isNativeAssetsEnabled: true, isDartDataAssetsEnabled: true),
     };
 
     for (final (String what, List<int> Function() bytes, String rejection)
@@ -953,9 +880,11 @@ void main() {
         TvosBuildHooks(buildRunner: runner).build(buildEnv()),
         throwsToolExit(message: 'both as tvOS and as the iOS family'),
       );
-      expect(runner.validationErrors.single, <Matcher>[
-        contains('missing.txt'),
-      ], reason: 'the failure has to be the data asset, not the discarded library');
+      expect(
+        runner.validationErrors.single,
+        <Matcher>[contains('missing.txt')],
+        reason: 'the failure has to be the data asset, not the discarded library',
+      );
     }, overrides: overrides());
 
     testUsingContext('still fails over a code asset that cannot be read', () async {
@@ -1041,8 +970,7 @@ void main() {
       // The forwarded checks must not reject what a correct tvOS hook writes;
       // code_assets cannot recognize a tvOS library, which is a warning only.
       final dir = io.Directory(base)..createSync(recursive: true);
-      final file = io.File('${dir.path}/libok.dylib')
-        ..writeAsBytesSync(<int>[0xcf, 0xfa, 0xed, 0xfe]);
+      final file = io.File('${dir.path}/libok.dylib')..writeAsBytesSync(<int>[0xcf, 0xfa, 0xed, 0xfe]);
       addTearDown(file.deleteSync);
       final List<String> errors = await extension().validateBuildOutput(
         input('foo'),

@@ -87,44 +87,34 @@ flutter:
 void main() {
   group('ObjcPorter', () {
     testWithoutContext('strips <Framework/...> and @import framework imports', () {
-      final PortingResult r = ObjcPorter().port(
-        _kObjcImpl,
-        fileRelativePath: 'tvos/Classes/GadgetPlugin.m',
-      );
+      final PortingResult r =
+          ObjcPorter().port(_kObjcImpl, fileRelativePath: 'tvos/Classes/GadgetPlugin.m');
 
-      expect(
-        r.transformed,
-        contains('// #import <WebKit/WebKit.h>  // removed by `flutter-tvos plugin port`'),
-      );
-      expect(
-        r.transformed,
-        contains('// @import WebKit;  // removed by `flutter-tvos plugin port`'),
-      );
+      expect(r.transformed,
+          contains('// #import <WebKit/WebKit.h>  // removed by `flutter-tvos plugin port`'));
+      expect(r.transformed,
+          contains('// @import WebKit;  // removed by `flutter-tvos plugin port`'));
       // Local quoted import and Flutter stay.
       expect(r.transformed, contains('#import "GadgetPlugin.h"'));
       expect(
         r.strippedImports,
         containsAll(<String>['#import <WebKit/WebKit.h>', '@import WebKit;']),
       );
-      final Iterable<PortingFinding> imports = r.findings.where(
-        (PortingFinding f) => f.action == FindingAction.importStripped,
-      );
+      final Iterable<PortingFinding> imports = r.findings
+          .where((PortingFinding f) => f.action == FindingAction.importStripped);
       expect(imports.map((PortingFinding f) => f.pattern.name).toSet(), <String>{'WebKit'});
     });
 
     testWithoutContext('stubs the handler that uses WKWebView, keeps the rest', () {
-      final PortingResult r = ObjcPorter().port(
-        _kObjcImpl,
-        fileRelativePath: 'tvos/Classes/GadgetPlugin.m',
-      );
+      final PortingResult r =
+          ObjcPorter().port(_kObjcImpl, fileRelativePath: 'tvos/Classes/GadgetPlugin.m');
 
-      expect(r.detectedMethods, containsAll(<String>['canLaunch', 'launch', 'launchInWebView']));
+      expect(r.detectedMethods,
+          containsAll(<String>['canLaunch', 'launch', 'launchInWebView']));
       expect(r.stubbedCases, <String>['launchInWebView']);
       expect(
         r.transformed,
-        contains(
-          'result(FlutterMethodNotImplemented);  // TODO(porter): tvOS-incompatible API stubbed',
-        ),
+        contains('result(FlutterMethodNotImplemented);  // TODO(porter): tvOS-incompatible API stubbed'),
       );
       // Original WKWebView line retained but commented, not live.
       expect(r.transformed, contains('WKWebView* webView'));
@@ -136,25 +126,25 @@ void main() {
       // Clean handlers untouched.
       expect(r.transformed, contains('[self launchURL:call.arguments result:result];'));
 
-      final PortingFinding stub = r.findings.firstWhere(
-        (PortingFinding f) => f.action == FindingAction.stubbedMethod,
-      );
+      final PortingFinding stub = r.findings
+          .firstWhere((PortingFinding f) => f.action == FindingAction.stubbedMethod);
       expect(stub.enclosingMethod, 'launchInWebView');
       expect(stub.pattern.name, 'WebKit');
     });
 
     testWithoutContext('clean ObjC ports to identical content (plus newline)', () {
-      final PortingResult r = ObjcPorter().port(
-        _kObjcHeader,
-        fileRelativePath: 'tvos/Classes/GadgetPlugin.h',
-      );
+      final PortingResult r =
+          ObjcPorter().port(_kObjcHeader, fileRelativePath: 'tvos/Classes/GadgetPlugin.h');
       expect(r.transformed, _kObjcHeader);
       expect(r.findings, isEmpty);
       expect(r.stubbedCases, isEmpty);
     });
 
     testWithoutContext('always ends with exactly one trailing newline', () {
-      expect(ObjcPorter().port('int x = 1;', fileRelativePath: 'x.m').transformed, 'int x = 1;\n');
+      expect(
+        ObjcPorter().port('int x = 1;', fileRelativePath: 'x.m').transformed,
+        'int x = 1;\n',
+      );
       expect(
         ObjcPorter().port('int x = 1;\n', fileRelativePath: 'x.m').transformed,
         'int x = 1;\n',
@@ -172,13 +162,15 @@ void main() {
 - (void)c API_AVAILABLE(ios(13), tvos(13)) {}
 - (void)d API_UNAVAILABLE(tvos) {}
 ''';
-      final PortingResult r = ObjcPorter().port(src, fileRelativePath: 'x.m');
+      final PortingResult r =
+          ObjcPorter().port(src, fileRelativePath: 'x.m');
 
       // `@available(iOS …, *)` and `API_AVAILABLE(ios(…))` both gain a
       // tvOS entry at the same version; other platforms preserved.
       expect(r.transformed, contains('API_AVAILABLE(ios(14), tvos(14))'));
       expect(r.transformed, contains('if (@available(iOS 14.0, tvOS 14.0, *))'));
-      expect(r.transformed, contains('API_AVAILABLE(ios(16.0), tvos(16.0), macos(13))'));
+      expect(
+          r.transformed, contains('API_AVAILABLE(ios(16.0), tvos(16.0), macos(13))'));
       // Idempotent — already names tvos.
       expect(r.transformed, contains('API_AVAILABLE(ios(13), tvos(13))'));
       expect(r.transformed, isNot(contains('tvos(13), tvos(13)')));
@@ -203,7 +195,8 @@ void main() {
         licenseHolder: 'Test',
       ).scaffold(source: source, outputDirectory: out);
 
-      final Directory tvosClasses = out.childDirectory('tvos').childDirectory('Classes');
+      final Directory tvosClasses =
+          out.childDirectory('tvos').childDirectory('Classes');
       final String m = tvosClasses.childFile('GadgetPlugin.m').readAsStringSync();
       final String h = tvosClasses.childFile('GadgetPlugin.h').readAsStringSync();
 
@@ -225,7 +218,10 @@ void main() {
       expect(report, contains('| Methods ported as-is | 2 |'));
       expect(report, contains('#import <WebKit/WebKit.h>'));
 
-      expect(result.findings.where((f) => f.action == FindingAction.stubbedMethod), isNotEmpty);
+      expect(
+        result.findings.where((f) => f.action == FindingAction.stubbedMethod),
+        isNotEmpty,
+      );
     });
   });
 }

@@ -9,7 +9,8 @@ import 'package:flutter_tools/src/globals.dart' as globals;
 import 'package:flutter_tools/src/runner/flutter_command.dart';
 
 import '../plugin_porting/example_porter.dart';
-import '../plugin_porting/porting_result.dart' show FindingAction, PortingFinding;
+import '../plugin_porting/porting_result.dart'
+    show FindingAction, PortingFinding;
 import '../plugin_porting/scaffolder.dart';
 import '../plugin_porting/source_analyzer.dart';
 import '../plugin_porting/source_fetcher.dart';
@@ -220,8 +221,8 @@ class TvosPluginPortCommand extends FlutterCommand {
     final Directory outputDir = outputArg != null
         ? fs.directory(fs.path.absolute(outputArg))
         : fetched
-        ? fs.currentDirectory.childDirectory(source.outputPackageName)
-        : sourceDir.parent.childDirectory(source.outputPackageName);
+            ? fs.currentDirectory.childDirectory(source.outputPackageName)
+            : sourceDir.parent.childDirectory(source.outputPackageName);
 
     final bool dryRun = boolArg('dry-run');
     final bool force = boolArg('force');
@@ -268,11 +269,13 @@ class TvosPluginPortCommand extends FlutterCommand {
     }
 
     bool isDisabled(PortingFinding f) =>
-        f.action == FindingAction.disabledOnTvos || f.action == FindingAction.taggedWithTodo;
+        f.action == FindingAction.disabledOnTvos ||
+        f.action == FindingAction.taggedWithTodo;
     final List<String> disabledApis = <String>{
       for (final PortingFinding f in result.findings)
         if (isDisabled(f)) f.pattern.name,
-    }.toList()..sort();
+    }.toList()
+      ..sort();
     final int disabledCount = result.findings.where(isDisabled).length;
     final bool hasDisabled = disabledApis.isNotEmpty;
 
@@ -414,13 +417,17 @@ class TvosPluginPortCommand extends FlutterCommand {
     PluginSource source,
     Directory outputDir,
   ) async {
-    final Directory work = fs.systemTempDirectory.createTempSync('flutter_tvos_example_');
+    final Directory work =
+        fs.systemTempDirectory.createTempSync('flutter_tvos_example_');
     try {
       final Directory baseDir = await SourceFetcher(
         fileSystem: fs,
         processManager: globals.processManager,
         logger: log,
-      ).resolve(SourceSpec.parse(fromPub: source.basePackageName), workDir: work);
+      ).resolve(
+        SourceSpec.parse(fromPub: source.basePackageName),
+        workDir: work,
+      );
       final String baseVersion = _pubspecVersion(baseDir) ?? '0.0.0';
       final ExamplePortResult ex = ExamplePorter(fileSystem: fs).port(
         basePluginDir: baseDir,
@@ -462,7 +469,8 @@ class TvosPluginPortCommand extends FlutterCommand {
       return null;
     }
     for (final String line in p.readAsLinesSync()) {
-      final RegExpMatch? m = RegExp(r'^version:\s*([^\s#]+)').firstMatch(line);
+      final RegExpMatch? m =
+          RegExp(r'^version:\s*([^\s#]+)').firstMatch(line);
       if (m != null) {
         return m.group(1);
       }

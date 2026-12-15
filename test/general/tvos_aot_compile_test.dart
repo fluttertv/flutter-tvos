@@ -58,11 +58,11 @@ void main() {
     '(ITMS-90208)',
     () async {
       // gen_snapshot must exist on disk (the method checks before running it).
-      final String genSnapshotPath = artifacts.getGenSnapshotPath(BuildMode.release);
+      final String genSnapshotPath =
+          artifacts.getGenSnapshotPath(BuildMode.release);
       fileSystem.file(genSnapshotPath).createSync(recursive: true);
 
-      final Directory tvosProjectDir = fileSystem.directory('/app/tvos')
-        ..createSync(recursive: true);
+      final Directory tvosProjectDir = fileSystem.directory('/app/tvos')..createSync(recursive: true);
       fileSystem.file('/app/pubspec.yaml')
         ..createSync(recursive: true)
         ..writeAsStringSync('name: app\nversion: 1.0.0+1\n');
