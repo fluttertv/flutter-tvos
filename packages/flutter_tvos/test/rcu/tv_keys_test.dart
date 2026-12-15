@@ -17,13 +17,18 @@ import 'package:flutter_tvos/src/rcu/tv_keys.dart';
 
 /// Every logical id the plugin's encoding table can produce, against the key
 /// a correctly-decoded message surfaces as.
+///
+/// Escape is deliberately absent. The table used to carry a row for it, and
+/// nothing could reach that row: no press type produces the name, and every
+/// other caller passes a literal. It was the only place in the plugin tying
+/// Menu to Escape, which is where the claim that an older engine sends Escape
+/// for Menu came from. Both rows are gone.
 const Map<int, String> kEngineLogicalIds = <int, String>{
   0x00100000304: 'arrowUp',
   0x00100000301: 'arrowDown',
   0x00100000302: 'arrowLeft',
   0x00100000303: 'arrowRight',
   0x0010000000D: 'enter (both the "enter" and "select" names)',
-  0x0010000001B: 'escape',
   0x00100000308: 'pageUp',
   0x00100000307: 'pageDown',
   0x00100000A05: 'mediaPlayPause',
@@ -78,11 +83,14 @@ void main() {
       expect(allGrouped, isNot(contains(LogicalKeyboardKey.select)));
     });
 
-    test('back is goBack, with Escape alongside it', () {
+    test('back is goBack alone', () {
       // Menu is Android TV's Back, not Escape, so one binding serves both
-      // platforms. Escape still arrives from a hardware keyboard.
-      expect(TvKeys.back, contains(LogicalKeyboardKey.goBack));
-      expect(TvKeys.back, contains(LogicalKeyboardKey.escape));
+      // platforms. Escape is deliberately out: no released engine has ever sent
+      // it for Menu -- the ones that do not send `goBack` send no key at all --
+      // and including it would make Back fire on every Escape press in a
+      // codebase shared with a desktop target.
+      expect(TvKeys.back, <LogicalKeyboardKey>{LogicalKeyboardKey.goBack});
+      expect(TvKeys.back, isNot(contains(LogicalKeyboardKey.escape)));
     });
 
     test('playToggle holds the toggle and not the directional pair', () {

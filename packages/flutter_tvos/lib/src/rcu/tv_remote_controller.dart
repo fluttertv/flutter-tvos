@@ -23,8 +23,9 @@ import 'tv_remote_protocol.dart';
 ///
 /// All tuning is shipped to the native plugin when
 /// [TvRemoteController.config] is assigned (and once at
-/// [TvRemoteController.init]) via the `configure` method on the
-/// [TvRemoteChannels.button] channel. Mutations take effect on the next
+/// [TvRemoteController.init]) via the `configure` method on the plugin's
+/// method channel, which is internal to this package. Mutations take effect
+/// on the next
 /// input event. Before [TvRemoteController.init] runs, `config` is stored
 /// locally and pushed once during initialization. On iOS / Android `config`
 /// is a no-op.
@@ -354,11 +355,41 @@ final class TvKeyOrigin {
 /// send one.
 final class TvRemoteCapabilities {
   /// Usually read, not constructed. Public so an app's own tests can state the
-  /// engine they are pretending to run on.
+  /// engine they are pretending to run on — see [TvRemoteCapabilities.forTest],
+  /// which spells the features as booleans.
   TvRemoteCapabilities({
     required this.protocolVersion,
     required Set<String> features,
   }) : features = Set<String>.unmodifiable(features);
+
+  /// What an engine with these capabilities would report.
+  ///
+  /// The feature names are this package's own wire vocabulary and are
+  /// deliberately not exported, so naming them as booleans is the supported way
+  /// to build this. Hand the result to
+  /// [TvRemoteController.debugAnnounceCapabilities]; between the two, a test
+  /// can put the controller in any of the three states the `announces*` getters
+  /// report without knowing the `configure` reply's format.
+  ///
+  /// [protocolVersion] defaults to null, which the getters ignore — an
+  /// unreadable version is reported and then set aside, precisely so it cannot
+  /// cost a features list that arrived intact.
+  @visibleForTesting
+  factory TvRemoteCapabilities.forTest({
+    bool announcesKeySources = false,
+    bool announcesKeyActuation = false,
+    bool announcesReleaseReason = false,
+    int? protocolVersion,
+  }) {
+    return TvRemoteCapabilities(
+      protocolVersion: protocolVersion,
+      features: <String>{
+        if (announcesKeySources) TvRemoteProtocol.featureKeySources,
+        if (announcesKeyActuation) TvRemoteProtocol.featureKeyActuation,
+        if (announcesReleaseReason) TvRemoteProtocol.featureReleaseReason,
+      },
+    );
+  }
 
   /// Goes up when the wire changes in a way a consumer must notice, or null if
   /// this engine stated no readable version.
@@ -394,6 +425,23 @@ final class TvRemoteCapabilities {
   /// [TvRemoteController.addKeyReleaseListener].
   bool get announcesReleaseReason =>
       features.contains(TvRemoteProtocol.featureReleaseReason);
+
+  // Both siblings in this file carry value equality, and [forTest] makes
+  // `expect(controller.capabilities, TvRemoteCapabilities.forTest(...))` the
+  // obvious assertion -- which would fail on identity, reporting two
+  // structurally identical objects as different. Added before 1.2.0 publishes:
+  // adding it later would change the behaviour of anyone keying a Set or Map on
+  // one of these.
+  @override
+  bool operator ==(Object other) =>
+      other is TvRemoteCapabilities &&
+      other.protocolVersion == protocolVersion &&
+      other.features.length == features.length &&
+      other.features.containsAll(features);
+
+  @override
+  int get hashCode =>
+      Object.hash(protocolVersion, Object.hashAllUnordered(features));
 
   @override
   String toString() => 'TvRemoteCapabilities(protocol: $protocolVersion, '
@@ -620,6 +668,15 @@ class TvRemoteController {
   final Set<String> _malformedFieldsReported = <String>{};
   bool _malformedReplyReported = false;
 
+  /// Set when [init] found it was not running on tvOS.
+  ///
+  /// The one state where the handshake is neither pending nor given up on and
+  /// yet will never land: there is no plugin to answer it. The three capability
+  /// getters answer `false` there rather than null, because null is a promise of
+  /// an answer later and off tvOS none is coming -- a shared codebase that waits
+  /// for one waits for the life of the process.
+  bool _notRunningOnTvos = false;
+
   /// Bumped on every [_pushConfig] (and [debugReset]) so an in-flight retry
   /// loop from a superseded config can detect it is stale and bail out.
   int _configPushGeneration = 0;
@@ -629,8 +686,10 @@ class TvRemoteController {
   /// Does nothing if not running on tvOS.
   void init() {
     if (!FlutterTvosPlatform.isTvos && !debugForceTvosForTesting) {
+      _notRunningOnTvos = true;
       return;
     }
+    _notRunningOnTvos = false;
     _attachChannelHandlers();
   }
 
@@ -641,14 +700,25 @@ class TvRemoteController {
   /// unanswered, that timer outlives the test and the binding fails with "A
   /// Timer is still pending even after the widget tree was disposed" — the
   /// check runs before `tearDown`, so [debugReset] cannot clear it in time.
-  /// Answer the call (`setMockMethodCallHandler` on
-  /// `TvRemoteChannels.button`, as the README's testing recipe does), or use
-  /// `fakeAsync` and elapse past the retries. Reading
-  /// [originOf] / [sourceOf] and the filters in `TvKeyFilter`
-  /// needs no handshake at all, so a test that only inspects the record can
-  /// skip this entirely.
+  ///
+  /// Most tests do not need this at all. Reading [originOf] / [sourceOf], the
+  /// filters in `TvKeyFilter`, and stating the engine with
+  /// [debugAnnounceCapabilities] all work without a handshake, which covers
+  /// every test that is not about the handshake itself. One that is should
+  /// answer the `configure` call on the plugin's method channel, or use
+  /// `fakeAsync` and elapse past the retries — the channel's name and the
+  /// reply's shape are internal to this package, so prefer the former only
+  /// inside it.
   @visibleForTesting
-  void debugInit() => _attachChannelHandlers();
+  void debugInit() {
+    // A real `init` on a non-tvOS host — every `flutter test` run — records
+    // that no plugin is coming, which answers the capability getters `false`
+    // for the rest of the file. Attaching handlers says the opposite, so the
+    // verdict has to go with it or "handshake pending" is unreachable until
+    // [debugReset].
+    _notRunningOnTvos = false;
+    _attachChannelHandlers();
+  }
 
   /// Test-only reset — detaches handlers and clears accumulated state.
   @visibleForTesting
@@ -666,6 +736,7 @@ class TvRemoteController {
     _configEverAcknowledged = false;
     _configFailureReported = false;
     _handshakeDeclaredDead = false;
+    _notRunningOnTvos = false;
     _unacknowledgedConfigAttempts = 0;
     _lastConfigError = null;
     _lastConfigStack = null;
@@ -784,10 +855,11 @@ class TvRemoteController {
         // Hand-rolled rather than `Future.timeout` so `debugReset` can cancel
         // it. `timeout` owns its timer and holds it until the inner future
         // completes -- which, for the never-answering case this exists to
-        // catch, is never. Any `testWidgets` that called `debugInit` then
-        // failed on "a Timer is still pending", and the README's own testing
-        // recipe tells apps to call `debugInit`. A teardown hook that does not
-        // finish the teardown is worse than the bug.
+        // catch, is never. Any `testWidgets` that called `debugInit` then failed
+        // on "a Timer is still pending" -- which this package's own doc-snippet
+        // suite still does, and any app test about the handshake has to. A
+        // teardown hook that does not finish the teardown is worse than the
+        // bug.
         final Completer<Object?> settled = Completer<Object?>();
         _configTimeoutTimer?.cancel();
         final Timer watchdog = Timer(configReplyTimeout, () {
@@ -947,13 +1019,17 @@ class TvRemoteController {
   ///  * **null** — the `configure` handshake has not completed and has not
   ///    been given up on. Nothing can be concluded from [sourceOf] returning
   ///    null yet.
-  ///  * **false** — nothing is coming. Either the handshake completed against
-  ///    an engine that does not announce provenance, or it was given up on
-  ///    after its attempt budget drained without one acknowledgement. Either
-  ///    way [sourceOf] answers null for every key, and a screen that needs the
-  ///    distinction has to fall back rather than wait. Reassigning [config]
-  ///    reopens the question and puts this back to null while the new push is
-  ///    in flight.
+  ///  * **false** — nothing is coming. The handshake completed against an
+  ///    engine that does not announce provenance, or it was given up on after
+  ///    its attempt budget drained without one acknowledgement, or [init] found
+  ///    this is not tvOS at all and there is no plugin to answer. In every case
+  ///    [sourceOf] answers null for every key, and a screen that needs the
+  ///    distinction has to fall back rather than wait. If the handshake was
+  ///    given up on rather than answered, reassigning [config] reopens the
+  ///    question and puts this back to null while the new push is in flight —
+  ///    on tvOS; off it there is nothing to reopen. If it *was* answered, by an
+  ///    engine that announces nothing, no reassignment changes the answer:
+  ///    [capabilities] is cleared only by [debugReset].
   ///  * **true** — it announces. A null from [sourceOf] then means what its
   ///    own documentation says: this plugin did not produce that key, or the
   ///    key is no longer held.
@@ -964,7 +1040,9 @@ class TvRemoteController {
     if (_capabilities != null) {
       return _capabilities!.announcesKeySources;
     }
-    return _configEverAcknowledged || _handshakeDeclaredDead ? false : null;
+    return _configEverAcknowledged || _handshakeDeclaredDead || _notRunningOnTvos
+        ? false
+        : null;
   }
 
   /// Whether this engine states whether a finger was on the touch surface —
@@ -974,7 +1052,9 @@ class TvRemoteController {
     if (_capabilities != null) {
       return _capabilities!.announcesKeyActuation;
     }
-    return _configEverAcknowledged || _handshakeDeclaredDead ? false : null;
+    return _configEverAcknowledged || _handshakeDeclaredDead || _notRunningOnTvos
+        ? false
+        : null;
   }
 
   /// Whether this engine states why a key was released — null while that is
@@ -988,7 +1068,9 @@ class TvRemoteController {
     if (_capabilities != null) {
       return _capabilities!.announcesReleaseReason;
     }
-    return _configEverAcknowledged || _handshakeDeclaredDead ? false : null;
+    return _configEverAcknowledged || _handshakeDeclaredDead || _notRunningOnTvos
+        ? false
+        : null;
   }
 
   /// Read the `configure` reply, tolerating everything an older or newer
@@ -1104,7 +1186,10 @@ class TvRemoteController {
   /// announces releases at all. One built before this feature sends no release
   /// announcement rather than an unnamed one, so this never fires there and a
   /// hold gated on it alone never completes: the progress ring stays full and
-  /// the action is never taken. That is every engine through Flutter 3.44.8.
+  /// the action is never taken. The announcements arrive with the engine that
+  /// ships this feature, which is versioned separately from this package, so
+  /// read [announcesReleaseReason] rather than a version number — including
+  /// rather than a claim about the fleet made when this line was written.
   /// Read [announcesReleaseReason] and complete on the raw `KeyUpEvent` when it
   /// is not `true` — the README's recipe shows the gate, latched at the key
   /// down so a handshake landing mid-hold cannot complete one press twice.
@@ -1217,8 +1302,10 @@ class TvRemoteController {
   /// a null [source] here states an origin whose source this package does not
   /// know, which is a different thing from no origin at all.
   ///
+  /// Reading the record needs no handshake, so no [debugInit] here: it arms a
+  /// watchdog the test body outlives unless the `configure` call is answered.
+  ///
   /// ```dart
-  /// TvRemoteController.instance.debugInit();
   /// TvRemoteController.instance
   ///     .debugAnnounceKeySource(LogicalKeyboardKey.arrowRight,
   ///         TvKeySource.swipe);
@@ -1254,6 +1341,39 @@ class TvRemoteController {
   @visibleForTesting
   void debugForgetKeySource(LogicalKeyboardKey key) {
     _keyOrigins.remove(key.keyId);
+  }
+
+  /// State the engine this test is pretending to run against.
+  ///
+  /// In production this is learned from the `configure` handshake, and
+  /// answering that handshake from a test means knowing the reply's wire
+  /// format — which is internal to this package and free to change. This is the
+  /// supported way in, and it needs no channel and no [debugInit].
+  ///
+  /// It also marks the handshake as landed — which is what makes a stated null
+  /// mean "answered with nothing" rather than "ask again later" — and it
+  /// supersedes any `configure` push already in flight. Without that, a reply
+  /// arriving later, from an app's own [init] in `initState` or from a mock
+  /// handler answering null, would overwrite the engine the test stated and
+  /// flip the getters back with nothing said.
+  ///
+  /// Passing null is the engine that answered the handshake with nothing, which
+  /// is not the same as no handshake: the getters then report `false` rather
+  /// than null, because the question has been settled. [debugReset] puts it
+  /// back to unknown.
+  @visibleForTesting
+  void debugAnnounceCapabilities(TvRemoteCapabilities? capabilities) {
+    _capabilities = capabilities;
+    // The handshake landed. Without this a null above would read as "ask again
+    // later", which is the one conflation these getters exist to prevent.
+    _configEverAcknowledged = true;
+    _handshakeDeclaredDead = false;
+    // Retire anything in flight. The push loop re-checks the generation before
+    // it writes, so bumping it is what stops a late reply from replacing the
+    // engine a test just stated.
+    _configPushGeneration++;
+    _configTimeoutTimer?.cancel();
+    _configTimeoutTimer = null;
   }
 
   /// Test-only: release [key] the way native does — drop the origin *and* tell

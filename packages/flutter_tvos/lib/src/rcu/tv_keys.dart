@@ -58,22 +58,26 @@ abstract final class TvKeys {
 
   /// "Go back."
   ///
-  /// Both keys, because which one Menu arrives as depends on the engine the
-  /// app is running against. Every tvOS engine up to and including Flutter
-  /// 3.44.8 encodes Menu as [LogicalKeyboardKey.escape]; from 3.50.2 it
-  /// encodes as [LogicalKeyboardKey.goBack], Android TV's `KEYCODE_BACK`, so
-  /// that one binding serves both platforms. This package supports both, and
-  /// cannot tell from Dart which engine it got, so a group that named only one
-  /// would leave Back dead on half the fleet.
+  /// One key, because Menu reaches Flutter as one: the engine encodes it as
+  /// [LogicalKeyboardKey.goBack], Android TV's `KEYCODE_BACK`, so a single
+  /// binding serves both platforms. An engine old enough not to send that
+  /// sends no key for Menu at all — only `popRoute` — so there is no second
+  /// key for this group to carry. The README's "Menu and Back" has the
+  /// boundary.
   ///
-  /// The cost is that an app binding Escape for desktop keyboards shares a
-  /// binding with Menu on a TV. That is the lesser evil of the two, and
-  /// [TvRemoteController.sourceOf] tells the two apart when it matters: Menu
-  /// carries [TvKeySource.press], a keyboard carries nothing.
+  /// [LogicalKeyboardKey.escape] is deliberately **not** a member, for the
+  /// reason [select] gives about widening a group: every key here is one *this*
+  /// plugin sends, and no released engine has ever sent `escape` for Menu —
+  /// checked against every archived patch set and against the engine build
+  /// flutter-tvos 1.12.1 shipped, which is the only release the belief could
+  /// have come from. Its encoding table did carry a row mapping the name to
+  /// Escape, which is where it came from; nothing could reach that row, since
+  /// no press type produces the name, and it has since been removed.
+  /// Including it would make a desktop keyboard's Escape mean Back in a
+  /// codebase shared with one, and match nothing this remote produces.
   static final Set<LogicalKeyboardKey> back =
       Set<LogicalKeyboardKey>.unmodifiable(<LogicalKeyboardKey>{
     LogicalKeyboardKey.goBack,
-    LogicalKeyboardKey.escape,
   });
 
   /// The one key that means "toggle play and pause".

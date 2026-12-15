@@ -176,16 +176,17 @@ void main() {
     );
   });
 
-  // Compiling the recipe is not enough: binding one Back key instead of both
-  // compiles perfectly and still leaves Back dead on every engine through
-  // 3.44.8, which is the defect this test exists to prevent.
+  // Compiling the recipe is not enough: it has to answer for the key Menu
+  // actually arrives as. Bind `LogicalKeyboardKey.escape` instead, as the
+  // package briefly told apps to, and the recipe compiles perfectly and never
+  // fires -- no released engine has ever sent Escape for Menu.
   //
   // The events are built here rather than sent with WidgetTester.sendKeyEvent,
   // because LogicalKeyboardKey.goBack cannot be simulated on ANY platform
   // keymap — flutter_test's KeyEventSimulator has no physical key for keyId
   // 0x100001005 and asserts. That harness gap is why the README's Back recipe
   // went unverified in the first place; do not try sendKeyEvent here again.
-  group('the README Back recipe answers for every engine', () {
+  group('the README Back recipe answers for the key Menu sends', () {
     KeyEventResult run(KeyEvent event) {
       // Verbatim the condition the README publishes.
       if (!TvKeys.back.contains(event.logicalKey)) {
@@ -202,14 +203,14 @@ void main() {
         pauseMenuShown = 0;
         final KeyEventResult down = run(
           KeyDownEvent(
-            physicalKey: PhysicalKeyboardKey.escape,
+            physicalKey: PhysicalKeyboardKey.browserBack,
             logicalKey: key,
             timeStamp: Duration.zero,
           ),
         );
         final KeyEventResult up = run(
           KeyUpEvent(
-            physicalKey: PhysicalKeyboardKey.escape,
+            physicalKey: PhysicalKeyboardKey.browserBack,
             logicalKey: key,
             timeStamp: Duration.zero,
           ),
@@ -230,6 +231,24 @@ void main() {
         const KeyDownEvent(
           physicalKey: PhysicalKeyboardKey.arrowRight,
           logicalKey: LogicalKeyboardKey.arrowRight,
+          timeStamp: Duration.zero,
+        ),
+      );
+      expect(result, KeyEventResult.ignored);
+      expect(pauseMenuShown, 0);
+    });
+
+    test('and Escape is one of those keys', () {
+      // The consequence the narrowing is for, rather than the membership the
+      // group test already pins: in a codebase shared with desktop, Escape
+      // usually means "dismiss". If it reached this handler the pause menu
+      // would open on it, which is the behaviour this package advertised for a
+      // release and no engine ever produced.
+      pauseMenuShown = 0;
+      final KeyEventResult result = run(
+        const KeyDownEvent(
+          physicalKey: PhysicalKeyboardKey.escape,
+          logicalKey: LogicalKeyboardKey.escape,
           timeStamp: Duration.zero,
         ),
       );
@@ -377,7 +396,7 @@ void main() {
       // release with an unnamed reason -- it sends no release announcement, so
       // the listener never runs. Gated on it alone the seek is never
       // committed: the progress ring stays full and the screen reads as dead.
-      // That is every engine through Flutter 3.44.8.
+      // That is every engine released so far.
       await handshake(tester, features: const <String>[]);
       expect(TvRemoteController.instance.announcesReleaseReason, isFalse,
           reason: 'precondition: the engine has answered, and said no');
@@ -420,6 +439,50 @@ void main() {
       // are covered in tv_remote_controller_test.dart. This pins that the
       // README branch compiles and that its null case is the default.
       expect(describeEngine(), 'unknown');
+    });
+  });
+
+  // Its own group on purpose: this is the recipe an app writes, and an app
+  // writing it does not call `debugInit`. Arming the handshake here would leave
+  // a watchdog pending past the test body and fail the binding's own invariant
+  // check instead of the claim below.
+  group('README — testing the recipe in your app', () {
+    setUp(() {
+      seeksCommitted = 0;
+      seeksAbandoned = 0;
+      TvRemoteController.instance.debugReset();
+    });
+    tearDown(TvRemoteController.instance.debugReset);
+
+    testWidgets('the testing recipe the README publishes needs no handshake',
+        (WidgetTester tester) async {
+      // The published snippet drove the release through
+      // `debugAnnounceKeyRelease` but never told the controller which engine it
+      // was pretending to be, so the recipe's gate read null, took its fallback
+      // path, and committed the seek on the raw key up -- the one outcome the
+      // snippet claims to demonstrate the absence of. This is the snippet as it
+      // now reads, and every call in it is one an app can reach.
+      TvRemoteController.instance.debugAnnounceCapabilities(
+          TvRemoteCapabilities.forTest(announcesReleaseReason: true));
+      expect(TvRemoteController.instance.announcesReleaseReason, isTrue,
+          reason: 'precondition: no handshake, and the engine is stated anyway');
+
+      await tester.pumpWidget(const SeekScreen());
+      await tester.pump();
+
+      TvRemoteController.instance.debugAnnounceKeySource(
+          LogicalKeyboardKey.arrowRight, TvKeySource.click);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+      expect(seeksCommitted, 0,
+          reason: 'the gate is latched at the down: the raw up stays out of it');
+
+      TvRemoteController.instance.debugAnnounceKeyRelease(
+          LogicalKeyboardKey.arrowRight, synthetic: true);
+      await tester.pump();
+
+      expect(seeksAbandoned, 1);
+      expect(seeksCommitted, 0);
     });
   });
 

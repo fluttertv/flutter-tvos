@@ -70,8 +70,10 @@ abstract final class TvKeyFilter {
   /// no useful filter can be written from the origin alone. One physical
   /// surface produces several kinds of input: a click near the edge of the
   /// touch pad arrives as a horizontal arrow, Select arrives as `enter` from
-  /// both the pad and a game controller, and Menu arrives as `goBack` on
-  /// recent engines and `escape` on older ones. A screen that wants to ignore
+  /// both the pad and a game controller, and Menu arrives as `goBack` from the
+  /// remote's own button — and from a keyboard's Escape or a controller's B if
+  /// tvOS reports those as Menu, which this package has not measured. A screen
+  /// that wants to ignore
   /// swipe-derived arrows while still accepting a swipe-derived Select — the
   /// ordinary shape of the accidental-actuation fix — needs to know which key
   /// it is judging.

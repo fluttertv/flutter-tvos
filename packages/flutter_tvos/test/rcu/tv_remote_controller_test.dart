@@ -552,6 +552,10 @@ void main() {
   });
 
   group('TvRemoteController platform guard', () {
+    // Both cases call the real `init`, which records that this is not tvOS.
+    // The file-level tearDown clears it; noted because the flag is what the
+    // capability getters read, so a file without that tearDown would carry it
+    // into every later group.
     test('init is a no-op when not running on tvOS', () async {
       final configureCalls = <Map<String, Object?>>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -572,6 +576,23 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(TvRemoteChannels.button, null);
       }
+    });
+
+    test('and the capability getters answer false rather than wait forever', () {
+      // Off tvOS the handshake is neither pending nor given up on, and will
+      // never land: there is no plugin to answer it. Reported as null -- "ask
+      // again later" -- a shared codebase that waits for an answer before
+      // deciding waits for the life of the process.
+      expect(TvRemoteController.instance.announcesKeySources, isNull,
+          reason: 'precondition: nothing has asked yet');
+
+      TvRemoteController.instance.init();
+
+      expect(TvRemoteController.instance.announcesKeySources, isFalse);
+      expect(TvRemoteController.instance.announcesKeyActuation, isFalse);
+      expect(TvRemoteController.instance.announcesReleaseReason, isFalse);
+      expect(TvRemoteController.instance.capabilities, isNull,
+          reason: 'there is no engine to have stated any');
     });
   });
 
@@ -1794,6 +1815,56 @@ void main() {
         expect(caps?.announcesReleaseReason, isTrue);
         expect(caps?.announcesKeyActuation, isFalse);
       });
+    });
+  });
+
+  group('TvRemoteController stated capabilities', () {
+    tearDown(TvRemoteController.instance.debugReset);
+
+    test('forTest names the features without the wire vocabulary', () {
+      TvRemoteController.instance.debugAnnounceCapabilities(
+          TvRemoteCapabilities.forTest(
+              announcesKeySources: true, announcesReleaseReason: true));
+
+      expect(TvRemoteController.instance.announcesKeySources, isTrue);
+      expect(TvRemoteController.instance.announcesReleaseReason, isTrue);
+      expect(TvRemoteController.instance.announcesKeyActuation, isFalse,
+          reason: 'a capability list is not all-or-nothing');
+      expect(TvRemoteController.instance.capabilities?.protocolVersion, isNull,
+          reason: 'an unreadable version must not cost the features beside it');
+    });
+
+    test('each flag maps to its own feature, and the version is carried', () {
+      // Without this the actuation flag could be wired to the wrong feature
+      // constant and the one positive case above would still pass, because it
+      // only ever asserts that flag false.
+      TvRemoteController.instance.debugAnnounceCapabilities(
+          TvRemoteCapabilities.forTest(
+              announcesKeyActuation: true, protocolVersion: 1));
+
+      expect(TvRemoteController.instance.announcesKeyActuation, isTrue);
+      expect(TvRemoteController.instance.announcesKeySources, isFalse);
+      expect(TvRemoteController.instance.announcesReleaseReason, isFalse);
+      expect(TvRemoteController.instance.capabilities?.protocolVersion, 1);
+    });
+
+    test('a stated null is an engine that answered and said nothing', () {
+      // Not the same as no handshake, which is the one conflation the three
+      // states exist to prevent.
+      TvRemoteController.instance.debugAnnounceCapabilities(null);
+
+      expect(TvRemoteController.instance.capabilities, isNull);
+      expect(TvRemoteController.instance.announcesKeySources, isFalse);
+      expect(TvRemoteController.instance.announcesKeyActuation, isFalse);
+      expect(TvRemoteController.instance.announcesReleaseReason, isFalse);
+    });
+
+    test('debugReset puts the question back to unknown', () {
+      TvRemoteController.instance.debugAnnounceCapabilities(
+          TvRemoteCapabilities.forTest(announcesKeySources: true));
+      TvRemoteController.instance.debugReset();
+
+      expect(TvRemoteController.instance.announcesKeySources, isNull);
     });
   });
 

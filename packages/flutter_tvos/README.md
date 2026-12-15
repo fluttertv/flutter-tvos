@@ -99,10 +99,14 @@ the engine holds touch forwarding back until Dart completes the `configure`
 handshake, which `TvRemoteController.init()` performs. Key events are not
 gated that way and flow regardless.
 
-Call `TvRemoteController.instance.init()` once in `main()` when you use
-`TvRemoteController` APIs such as `config`, `addRawListener`, or
-`addSwipeListener`. `init()` is idempotent, attaches the Dart touch channel
-on tvOS, and is a no-op on other platforms.
+Call `TvRemoteController.instance.init()` once in `main()` when you use any
+`TvRemoteController` API — `config`, `addRawListener` and `addSwipeListener`,
+and equally `sourceOf`, `originOf`, `addKeyReleaseListener` and the
+`announces*` getters. Without it the touch channel is never attached, so no
+provenance is read: the sources answer `null`, release listeners never fire,
+and off tvOS the capability getters stay `null` instead of settling on `false`.
+`init()` is idempotent, attaches the Dart touch channel on tvOS, and is a no-op
+on other platforms.
 
 ```dart
 import 'package:flutter/widgets.dart';
@@ -140,14 +144,10 @@ All of the following is engine-side — it works with or without this package:
 The Menu button (Back on the second-generation Siri Remote) reaches
 Flutter in two steps:
 
-1. A key event on `flutter/keyevent`, down then up. **Which logical key
-   depends on the engine build:** `LogicalKeyboardKey.goBack` on Flutter
-   3.50.2 and later, and `LogicalKeyboardKey.escape` on every earlier
-   engine through 3.44.8. `goBack` is the key Flutter reports for
-   Android's Back key (key code 4), so a `goBack` handler written for
-   Android TV matches Menu on a current engine — but a handler naming
-   only `goBack` is dead on an older one. Bind `TvKeys.back`, which
-   holds both, rather than either constant.
+1. A key event on `flutter/keyevent`: `LogicalKeyboardKey.goBack` down,
+   then up. This is the logical key Flutter reports for Android's Back
+   key (key code 4), so a `goBack` handler written for Android TV also
+   matches Menu here. `TvKeys.back` holds it.
 2. When the button is released, and only if nothing reported the key
    down or the key up as handled, the engine sends `popRoute` on
    `flutter/navigation`. Flutter turns that into `Navigator.maybePop`,
@@ -155,6 +155,16 @@ Flutter in two steps:
    back button. On the root route with nothing to pop, Flutter calls
    `SystemNavigator.pop()` and the app goes to the Home screen. It is
    suspended, not terminated; reopening it resumes it.
+
+Step 1 arrives from flutter-tvos 1.12.2 onward. Up to 1.12.1 the engine sent
+only step 2 — no key event for Menu at all — so the recipe below never fires
+there, while Back itself still works by falling through to
+`Navigator.maybePop`. An app that must open its own pause menu on an older
+engine has nothing to bind: upgrade the toolchain rather than add a key.
+`TvKeys.back` holds `goBack` alone because no released engine has ever sent
+any other key for Menu, 1.12.1 included — its encoding table carried a row
+mapping the name to Escape, which is where the belief came from, and nothing
+could reach it.
 
 Flutter binds nothing to `goBack` by default, so an app that does not
 handle it gets step 2 on every press.
@@ -177,15 +187,17 @@ Focus(
 )
 ```
 
-Naming one constant is the mistake that costs the most here. On an engine
-that sends the other key your handler never reports the press handled,
-step 2 runs, and on a root route — which the player screen is in most
-live-TV apps — Flutter calls `SystemNavigator.pop()`. The viewer presses
-Back expecting the guide and gets the tvOS Home screen.
+Binding the wrong constant is the mistake that costs the most here. Name
+`LogicalKeyboardKey.escape`, as this package wrongly advised for a release,
+and the handler compiles and never runs: the press is never reported handled,
+step 2 runs, and on a root route — which the player screen is in most live-TV
+apps — Flutter calls `SystemNavigator.pop()`. The viewer presses Back
+expecting the guide and gets the tvOS Home screen. Bind `TvKeys.back` and the
+question does not arise.
 
 A `Shortcuts` or `CallbackShortcuts` binding works as well — it handles
-the key down, which is enough — but it needs one activator per key in
-`TvKeys.back`, for the same reason:
+the key down, which is enough — and iterating the group keeps it correct if
+the group ever grows:
 
 ```dart
 CallbackShortcuts(
@@ -347,7 +359,7 @@ where the action is decided, not centrally.
 | --- | --- | --- |
 | `swipe` | A swipe across the touch surface | the four arrows |
 | `click` | The touch surface pressed in | `enter`, or `arrowLeft`/`arrowRight` when biased off-centre |
-| `press` | A physical button | the outer ring's arrows, `pageUp`/`pageDown`, Play/Pause, and Menu — as `goBack` on a 3.50.2 engine or `escape` on an older one |
+| `press` | A physical button | the outer ring's arrows, `pageUp`/`pageDown`, Play/Pause, and Menu as `goBack` |
 | `media` | Not the remote: Siri, Control Centre, Now Playing | the transport keys |
 
 Deliberately not a closed set. These names arrive from the native plugin,
@@ -375,7 +387,8 @@ the source. `TvKeys.select` holds `enter` alone, because
 `mediaPause` and an app treating that as a toggle would start playback.
 
 One caveat if the app also ships on Android TV, and it is the only group with
-this problem. `TvKeys.back` carries both of its spellings, so one binding
+this problem. `TvKeys.back` needs no caveat: Android TV's Back is
+`KEYCODE_BACK`, which Flutter also reports as `goBack`, so the one member
 serves both fleets. `TvKeys.select` cannot: Android TV's OK button is
 `KEYCODE_DPAD_CENTER`, which Flutter encodes as `LogicalKeyboardKey.select`,
 while this plugin sends `enter`. Accept both keys where you handle
@@ -485,8 +498,10 @@ if (announces == null) {
   // The handshake has not landed and has not been given up on. Conclude
   // nothing from a null source yet.
 } else if (!announces) {
-  // Nothing is coming: either this engine never announces, or the handshake
-  // was given up on after its attempt budget drained. Fall back for good —
+  // Nothing is coming, for one of three reasons: this engine never announces,
+  // the handshake was given up on after its attempt budget drained, or this is
+  // not tvOS and no plugin will ever answer. `TvOSInfo.isTvOS` tells the last
+  // apart; the first two are a wrong engine either way. Fall back for good —
   // raising `continuousSwipeMoveThreshold` is the blunt alternative below.
 } else {
   // It announces, so a null source means one of the three things above.
@@ -604,9 +619,12 @@ recipe above has a second path.** An engine built before this feature does not
 send a release with an unnamed reason — it sends no release announcement at
 all. `addKeyReleaseListener` then never fires, so a hold gated on it alone
 never completes: the progress ring stays full and the seek is never committed.
-That is every engine through Flutter 3.44.8, which is half the fleet this
-package supports, and `wasSynthetic` reading `false` is no help for a callback
-that does not run. The gate is what makes the recipe fail open rather than
+The announcement arrives with the engine that ships this feature, and against
+an engine without it `announcesReleaseReason` answers `false`. Read the flag
+rather than a version number — the engine is versioned separately from this package, so the
+package version an app reads says nothing about which engine it got — and note
+that `wasSynthetic` reading `false` is no help for a callback that does not
+run. The gate is what makes the recipe fail open rather than
 fail closed, in the one direction that produces a screen the viewer reads as
 broken.
 
@@ -625,8 +643,11 @@ what `debugForgetKeySource` does not do — and `touchInFlight:` sets the actuat
 if your branch reads it.
 
 Reading the record needs no handshake, so these tests do not call `debugInit`.
-If yours does, answer `configure` on `TvRemoteChannels.button` or the handshake
-watchdog outlives the test.
+Neither does stating the engine: a test whose screen gates on
+`announcesReleaseReason` — the hold recipe above does — says which engine it is
+pretending to be with `debugAnnounceCapabilities`. Avoid `debugInit` unless the
+test is about the handshake itself, because it arms a watchdog that outlives the
+test body and fails the binding's own check rather than your assertion.
 
 ```dart
 testWidgets('a swiped arrow does not change channel', (tester) async {
@@ -642,6 +663,11 @@ testWidgets('a swiped arrow does not change channel', (tester) async {
 
 testWidgets('a seek the viewer never confirmed is abandoned', (tester) async {
   addTearDown(TvRemoteController.instance.debugReset);
+  // Before the key down, because the recipe latches its gate there. Left
+  // unsaid, `announcesReleaseReason` is null, the recipe takes its fallback
+  // path, and the seek commits on the raw key up instead.
+  TvRemoteController.instance.debugAnnounceCapabilities(
+      TvRemoteCapabilities.forTest(announcesReleaseReason: true));
   await tester.pumpWidget(const MyPlayer());
 
   TvRemoteController.instance.debugAnnounceKeySource(
