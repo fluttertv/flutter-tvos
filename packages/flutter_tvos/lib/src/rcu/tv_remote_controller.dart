@@ -608,9 +608,11 @@ class TvRemoteController {
   final _keyReleaseListeners = <TvKeyReleaseListener>[];
 
   /// What the engine answered the handshake with, or null if it answered
-  /// nothing — which is what every engine built before the reply existed does.
-  /// Distinguishing that from "the handshake has not landed yet" is what
-  /// [_configEverAcknowledged] is for; see [announcesKeySources].
+  /// nothing — which is what every engine built before the reply existed does,
+  /// and also what a reply this package could not read leaves behind.
+  /// Distinguishing either from "the handshake has not landed yet" is what
+  /// [_configEverAcknowledged] is for; see [capabilities] for every state that
+  /// reaches null here, and [announcesKeySources] for how they read.
   TvRemoteCapabilities? _capabilities;
 
   /// What produced each key the native plugin currently holds down, keyed on
@@ -1004,13 +1006,30 @@ class TvRemoteController {
 
   /// What the engine underneath this app can do, or null if it has not said.
   ///
-  /// Null has four causes and they are not the same: the handshake has not
-  /// completed yet, it completed against an engine built before the reply
-  /// existed, it was given up on after its attempt budget drained without one
-  /// acknowledgement, or [init] found this is not tvOS and there is no plugin
-  /// to ask. [announcesKeySources] and its siblings answer the question most
-  /// screens actually have without making them tell the four apart — they read
-  /// false for the last three and null only for the first.
+  /// Null is not one state. Deliberately unnumbered, because this list has
+  /// grown once already:
+  ///
+  ///  * the handshake has not completed yet;
+  ///  * it completed against an engine built before the reply existed;
+  ///  * it completed against an engine whose reply could not be read — the
+  ///    reply was not a map, or its features were not a list. Logged by
+  ///    `_reportMalformedConfigureReply`, whose own doc explains why this is
+  ///    the serious one: the reply is read once and latched;
+  ///  * it was given up on after its attempt budget drained without one
+  ///    acknowledgement;
+  ///  * [init] found this is not tvOS, so there is no plugin to ask;
+  ///  * the handshake threw something the retry loop deliberately does not
+  ///    catch — anything that is not [MissingPluginException] or
+  ///    [PlatformException], such as a [FormatException] out of the channel
+  ///    codec. Nothing is latched in that case, so this and every `announces*`
+  ///    getter answer null for the life of the process.
+  ///
+  /// [announcesKeySources] and its siblings answer the question most screens
+  /// actually have without making them tell these apart, and they read false
+  /// for all of the above **except** the first and the last, which read null.
+  /// Those two are not alike: the first means ask again later, the last means
+  /// nothing is coming and the error is on the console. An app that treats
+  /// every null as "wait" waits forever on the last one.
   TvRemoteCapabilities? get capabilities => _capabilities;
 
   /// Whether this engine announces where a key came from — null while that is
@@ -1021,11 +1040,15 @@ class TvRemoteController {
   ///
   ///  * **null** — the `configure` handshake has not completed and has not
   ///    been given up on. Nothing can be concluded from [sourceOf] returning
-  ///    null yet.
+  ///    null yet. One null does not mean "ask again later", though: a
+  ///    handshake that threw something the retry loop does not catch latches
+  ///    nothing, so this reads null for the life of the process with the error
+  ///    on the console. See [capabilities] for the full list.
   ///  * **false** — nothing is coming. The handshake completed against an
-  ///    engine that does not announce provenance, or it was given up on after
-  ///    its attempt budget drained without one acknowledgement, or [init] found
-  ///    this is not tvOS at all and there is no plugin to answer. In every case
+  ///    engine that does not announce provenance, or against one whose reply
+  ///    could not be read at all, or it was given up on after its attempt
+  ///    budget drained without one acknowledgement, or [init] found this is not
+  ///    tvOS at all and there is no plugin to answer. In every case
   ///    [sourceOf] answers null for every key, and a screen that needs the
   ///    distinction has to fall back rather than wait. If the handshake was
   ///    given up on rather than answered, reassigning [config] reopens the

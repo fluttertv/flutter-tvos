@@ -367,9 +367,12 @@ void main() {
 
     // Install a handshake reply, so `announcesReleaseReason` answers something
     // other than "not yet". `debugAnnounceCapabilities` is the short way to the
-    // same state; `configure` is used here on purpose, because these cases
+    // same state; the handshake is used here on purpose, because these cases
     // stand behind what the README promises an app, and the handshake is the
-    // path an app actually takes to get there.
+    // path the production code takes to get there. Not the path an app's own
+    // test takes -- this reaches it through `debugInit` and a hand-built reply,
+    // and both the channel name and the reply's shape are internal to this
+    // package, which is exactly why `debugAnnounceCapabilities` exists.
     Future<void> handshake(
       WidgetTester tester, {
       required List<String> features,

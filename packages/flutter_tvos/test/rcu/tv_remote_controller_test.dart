@@ -1855,16 +1855,19 @@ void main() {
       // against the one it kept, and a reply listing the same features in
       // another order is the same engine.
       //
-      // Named with strings this version does not know, deliberately. A newer
+      // Named with strings this version does not know, deliberately: a newer
       // engine can report a feature this package has never heard of, and two
-      // such replies still have to compare equal.
+      // such replies still have to compare equal. Neither name is one of
+      // `TvRemoteProtocol`'s own -- 'keySources' would have been, which is the
+      // live constant, and would have made this sentence false for half its
+      // data while quietly giving `kept` a real capability.
       final TvRemoteCapabilities kept = TvRemoteCapabilities(
         protocolVersion: 2,
-        features: <String>{'keySources', 'somethingNewer'},
+        features: <String>{'featureFromTheFuture', 'somethingNewer'},
       );
       final TvRemoteCapabilities sameOtherOrder = TvRemoteCapabilities(
         protocolVersion: 2,
-        features: <String>{'somethingNewer', 'keySources'},
+        features: <String>{'somethingNewer', 'featureFromTheFuture'},
       );
 
       expect(kept, sameOtherOrder);
@@ -1877,7 +1880,7 @@ void main() {
         kept,
         isNot(TvRemoteCapabilities(
           protocolVersion: 3,
-          features: <String>{'keySources', 'somethingNewer'},
+          features: <String>{'featureFromTheFuture', 'somethingNewer'},
         )),
         reason: 'a different protocol version is a different engine',
       );
@@ -1885,17 +1888,33 @@ void main() {
         kept,
         isNot(TvRemoteCapabilities(
           protocolVersion: 2,
-          features: <String>{'keySources'},
+          features: <String>{'featureFromTheFuture'},
         )),
+        reason: 'a subset is not a match',
       );
-      expect(
-        kept,
-        isNot(TvRemoteCapabilities(
-          protocolVersion: 2,
-          features: <String>{'keySources', 'somethingNewer', 'thirdThing'},
-        )),
-        reason: 'a superset is not a match -- containsAll alone would say it is',
+
+      // Both directions, because `==` is not written symmetrically on its face:
+      // it tests `other.features.containsAll(features)`, so which side is the
+      // superset decides which clause does the work. `expect(a, isNot(b))` also
+      // makes `b` the receiver, not `a` -- so asserting the superset only one
+      // way round tested the subset rule twice and the length clause never.
+      final TvRemoteCapabilities gainedAFeature = TvRemoteCapabilities(
+        protocolVersion: 2,
+        features: <String>{'featureFromTheFuture', 'somethingNewer', 'thirdThing'},
       );
+      expect(kept == gainedAFeature, isFalse,
+          reason: 'a reply that gained a feature is a different engine, '
+              'and this is the direction an app writes');
+      expect(gainedAFeature == kept, isFalse,
+          reason: 'and the other way round, where containsAll alone would '
+              'have said they match');
+
+      // Two engines that both stated an unreadable version, which is the
+      // commonest pair in practice and the default of `forTest`.
+      expect(TvRemoteCapabilities.forTest(announcesKeySources: true),
+          TvRemoteCapabilities.forTest(announcesKeySources: true));
+      expect(TvRemoteCapabilities.forTest(announcesKeySources: true).hashCode,
+          TvRemoteCapabilities.forTest(announcesKeySources: true).hashCode);
     });
 
     test('a stated null is an engine that answered and said nothing', () {
