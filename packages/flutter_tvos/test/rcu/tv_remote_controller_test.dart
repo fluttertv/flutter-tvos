@@ -1848,6 +1848,56 @@ void main() {
       expect(TvRemoteController.instance.capabilities?.protocolVersion, 1);
     });
 
+    test('two capabilities compare by value, with their features unordered',
+        () {
+      // The use the equality was added for, and until now the one use nothing
+      // exercised: an app holding "which engine am I on" compares a fresh reply
+      // against the one it kept, and a reply listing the same features in
+      // another order is the same engine.
+      //
+      // Named with strings this version does not know, deliberately. A newer
+      // engine can report a feature this package has never heard of, and two
+      // such replies still have to compare equal.
+      final TvRemoteCapabilities kept = TvRemoteCapabilities(
+        protocolVersion: 2,
+        features: <String>{'keySources', 'somethingNewer'},
+      );
+      final TvRemoteCapabilities sameOtherOrder = TvRemoteCapabilities(
+        protocolVersion: 2,
+        features: <String>{'somethingNewer', 'keySources'},
+      );
+
+      expect(kept, sameOtherOrder);
+      expect(kept.hashCode, sameOtherOrder.hashCode);
+      // Unordered in the hash too, or a Set keyed on these grows an entry per
+      // reply while reporting the two as equal.
+      expect(<TvRemoteCapabilities>{kept, sameOtherOrder}, hasLength(1));
+
+      expect(
+        kept,
+        isNot(TvRemoteCapabilities(
+          protocolVersion: 3,
+          features: <String>{'keySources', 'somethingNewer'},
+        )),
+        reason: 'a different protocol version is a different engine',
+      );
+      expect(
+        kept,
+        isNot(TvRemoteCapabilities(
+          protocolVersion: 2,
+          features: <String>{'keySources'},
+        )),
+      );
+      expect(
+        kept,
+        isNot(TvRemoteCapabilities(
+          protocolVersion: 2,
+          features: <String>{'keySources', 'somethingNewer', 'thirdThing'},
+        )),
+        reason: 'a superset is not a match -- containsAll alone would say it is',
+      );
+    });
+
     test('a stated null is an engine that answered and said nothing', () {
       // Not the same as no handshake, which is the one conflation the three
       // states exist to prevent.

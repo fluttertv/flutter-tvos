@@ -366,8 +366,10 @@ void main() {
     });
 
     // Install a handshake reply, so `announcesReleaseReason` answers something
-    // other than "not yet". There is no debug seam for the capabilities on
-    // purpose -- going through `configure` is the path an app actually takes.
+    // other than "not yet". `debugAnnounceCapabilities` is the short way to the
+    // same state; `configure` is used here on purpose, because these cases
+    // stand behind what the README promises an app, and the handshake is the
+    // path an app actually takes to get there.
     Future<void> handshake(
       WidgetTester tester, {
       required List<String> features,

@@ -1004,10 +1004,13 @@ class TvRemoteController {
 
   /// What the engine underneath this app can do, or null if it has not said.
   ///
-  /// Null has two causes and they are not the same: the handshake has not
-  /// completed yet, or it completed against an engine built before the reply
-  /// existed. [announcesKeySources] answers the question most screens actually
-  /// have without making them tell the two apart.
+  /// Null has four causes and they are not the same: the handshake has not
+  /// completed yet, it completed against an engine built before the reply
+  /// existed, it was given up on after its attempt budget drained without one
+  /// acknowledgement, or [init] found this is not tvOS and there is no plugin
+  /// to ask. [announcesKeySources] and its siblings answer the question most
+  /// screens actually have without making them tell the four apart — they read
+  /// false for the last three and null only for the first.
   TvRemoteCapabilities? get capabilities => _capabilities;
 
   /// Whether this engine announces where a key came from — null while that is
