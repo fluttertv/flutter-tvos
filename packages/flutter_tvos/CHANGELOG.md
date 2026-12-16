@@ -1,5 +1,102 @@
 ## 1.2.0
 
+### Where a remote key came from
+
+- New: a key now says where it came from. `TvRemoteController.sourceOf`
+  answers `TvKeySource.swipe`, `click`, `press` or `media` for a key while it is
+  held, which is what separates a swipe across the touch surface from a click
+  near its edge — the two produce the same arrow key, and a screen that changes
+  channel on an arrow would otherwise change channel when a thumb brushes the
+  remote. `originOf` reports that together with `TvKeyOrigin.touchInFlight` —
+  whether a finger was on the surface when the key was made — which answers what
+  the source cannot: a press
+  of the touch surface and a game controller's primary button arrive as the same
+  key with the same source. `TvKeyOrigin.sourceName` keeps the name native used,
+  verbatim, including one this version has never heard of, so an app can report
+  a source it cannot name rather than only that it could not name it.
+- New: `TvRemoteController.addKeyReleaseListener` says when a key this plugin
+  announced was released, and whether the viewer did it. A listener that throws
+  does not starve the ones after it, and does not stop the record being dropped.
+  It returns its own removal, and that is the removal to use: `removeKeyReleaseListener` matches by
+  closure identity, so a lambda passed to one and a differently written lambda
+  passed to the other leaks the first without a word. Gate a held action on this
+  rather than on the raw `KeyUpEvent`: the view controller going away, assistive
+  navigation taking the touch surface mid-drag, and UIKit cancelling the gesture
+  — Siri, a system overlay, the screen saver, the gesture losing to another
+  recognizer, or an embedded platform view taking the touch — all release every
+  key still held, announced to Flutter exactly like a release the viewer made, so
+  a hold-to-seek or a press-and-hold ring that completes on the up completes one
+  nobody asked for. A reason this version cannot read, and an announcement that
+  carries no reason at all, both read as the viewer letting go — a hold that can
+  never complete is worse than one that occasionally completes early. An engine
+  that announces no release at all is the case that asymmetry does *not* cover:
+  the listener simply never fires, which is why the hold must also be gated on
+  `announcesReleaseReason`. The README's "completing a held action" has the
+  recipe. The fan-out is process-wide
+  and keyed on the logical key alone, so a screen covered by a pushed route
+  still hears it; gate on the route, as the README recipe does. Backgrounding is
+  the one cause on that list with a measurement behind it: with an arrow held,
+  the tvOS 18.5 Simulator released it at `AppLifecycleState.inactive` — 7.2
+  seconds before the viewer let go, and a second before the app left the screen —
+  carrying the plugin's reason and not the viewer's. A swipe-driven arrow takes a
+  different path in the plugin and has not been measured.
+- New: `TvKeyRelease.origin` carries the origin the hold began with, captured
+  before the record is dropped. "Complete the hold only if it began as a
+  deliberate click" needs the source and the release together, and by the time a
+  listener runs `originOf` already answers `null`.
+- New: `TvKeyRelease.wasUserRelease`, which is not the negation of
+  `wasSynthetic`. There are three answers — the viewer did it, the plugin did it,
+  nobody said — and writing the third by hand as `reasonName != 'user'` reads
+  true on every engine older than the field, which makes the hold never complete.
+- New: `TvRemoteController.capabilities`, with `announcesKeySources`,
+  `announcesKeyActuation` and `announcesReleaseReason` beside it. Without them a
+  `null` from `sourceOf` cannot be told apart from an engine that never
+  announces provenance, and an app shipping against a mixed engine fleet has to
+  assume the worst for all of them. Each has three states on purpose: `null`
+  while the handshake has not landed, `false` for an engine that answered and
+  announces nothing — or for a platform that is not tvOS, where no plugin will
+  ever answer — and `true` for one that does. They are read separately because a
+  capability list is not all-or-nothing: an engine can ship one without the
+  others, which is why an app should read the feature names rather than compare
+  the protocol version.
+- New: `TvKeyFilter.ignoringSwipes` wraps a `Focus.onKeyEvent` handler so the
+  arrows it should ignore never reach it. It adds no widget and no focus node,
+  and does not consume what it filters — a filtered key still moves focus.
+  A predicate that throws is treated as "do not filter", so a bug in one cannot
+  swallow the directional keys focus traversal runs on. `TvKeyFilter.where`
+  takes a predicate receiving both the origin and the `KeyEvent`, because on this remote almost no useful filter can be written from
+  the origin alone: a click near the edge of the pad arrives as a horizontal
+  arrow, and Select arrives as `enter` from both the pad and a game controller.
+- New: `TvKeys` groups the keys the plugin sends by meaning — `directional`,
+  `select`, `back`, `playToggle`, `transport`, `paging`. Membership is necessary
+  and not sufficient: an arrow is directional whether it was swiped or clicked,
+  so read it together with the source.
+- New: `debugAnnounceKeySource`, `debugAnnounceKeyRelease` and
+  `debugAnnounceCapabilities`, with `TvRemoteCapabilities.forTest`, so an app's
+  own widget tests can drive the record, the release and the engine it is
+  pretending to run against without touching a platform channel or the
+  `configure` reply's format. The README's testing section shows them.
+- Changed: `SwipeDirection` is now `TvDirection`. The old name still works as a
+  deprecated alias, since a swiped arrow and a clicked arrow are the same value
+  and naming the type after the swipe described only one of them.
+- Fixed: a touch message with no readable position no longer reads as a finger
+  at the centre of the pad. It used to default to `(0, 0)`, and the swipe
+  detector turned that jump into a `SwipeEvent` an app would act on.
+- Fixed: when the native `configure` handshake is never acknowledged, the error
+  now names what actually breaks — the plugin's channel stays shut, so no touch
+  events, no swipes and no key sources arrive at all — instead of reporting only
+  that custom tuning was not applied. An app that reassigns `config` as it
+  changes screen used to suppress the report entirely, because each superseded
+  push gave up silently.
+- Docs: the README's remote-control section now states what produces no key at
+  all (a tap, an uncommitted swipe, a swipe while VoiceOver or Switch Control
+  runs — the gate is on the touch path only, so the outer ring, Menu and the
+  media commands still produce theirs), that a click biased off-centre arrives
+  as `arrowLeft` or `arrowRight` and never as a vertical arrow, that a click
+  reports its position as `0.0` rather than carrying none, and that a detach
+  closes an open click bracket but ends no touch.
+
+### The title-safe area
 - New: `TvOSRemoveTitleSafePadding` reports zero `MediaQuery` padding to its
   subtree, and `kTvOSTitleSafeInsets` exposes the insets UIKit reports on tvOS
   (80 horizontal, 60 vertical) so an app can apply them where it wants them.
