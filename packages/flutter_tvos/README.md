@@ -457,6 +457,22 @@ producing this key now". If an app needs the stricter reading, bind the centre
 of the pad rather than the edge — a click away from the edge is `enter`, which
 no swipe holds.
 
+The same rule covers a case with no escape hatch. A directional button on the
+outer ring *is* an edge of the touch surface, so a thumb is on the pad whenever
+one is held, and a thumb that drifts can commit the same arrow a swipe would.
+Either input can open the key and the other can carry it to the end, in both
+orders, and the key stays down for as long as *anyone* is holding it — the up
+arrives only when the last of them lets go. Nothing is announced when a hold
+changes hands, so `sourceOf` names the input that opened it for the whole of
+it, and so does `TvKeyRelease.origin`.
+
+A source test therefore decides once, at the down, and that decision stands for
+every repeat in the hold, including the part a deliberate button press is
+carrying. A viewer who brushes the pad and then holds the ring button sees the
+filtered action stay filtered until they let go and press again. Filtered keys
+still return `KeyEventResult.ignored`, so focus still moves; what is suppressed
+is your handler, for one hold.
+
 A click reports no position. `click_s` and `click_e` carry `x` and `y` like
 every other touch message, but always as `0.0` — the centre of the pad, not
 where it was pressed. If you need the press location, track the last `move`
@@ -528,6 +544,19 @@ told about a release the viewer made:
 
 A hold-to-seek or a press-and-hold progress ring that commits on the up
 therefore commits one the viewer never confirmed.
+
+Filter a held action differently from an instantaneous one. An instantaneous
+action — change the channel, open a menu — decides at the down, and there the
+source is the only thing that separates a deliberate press from a thumb
+brushing the pad. A held action should not be filtered at the down at all: a
+hold can change hands, so the source recorded there does not answer who is
+driving it now, and filtering there is what makes such a hold unrecoverable.
+
+Gate it on the hold instead. A `KeyRepeatEvent` cannot arrive before
+`TvRemoteConfig.keyRepeatInitialDelay` — 400 ms by default — and a brush of the
+pad is long gone by then, so the first repeat is itself the test of whether the
+viewer meant it. Start the hold on that repeat, and decide at the release on
+`wasSynthetic` alone.
 
 *Backgrounding* is the one on that list with a measurement behind it. With an arrow
 held, tvOS released it 7.2 seconds before the key was physically let go — at

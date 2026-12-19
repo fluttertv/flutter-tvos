@@ -478,9 +478,15 @@ final class TvKeyRelease {
   ///
   /// Carried on the event because it cannot be looked up: the entry is dropped
   /// in the same breath as this is delivered, so [TvRemoteController.originOf]
-  /// already answers null by the time a listener runs. "Complete the hold only
-  /// if it began as a deliberate click" is the pairing the rest of this API
-  /// insists on, and it needs both halves at once.
+  /// already answers null by the time a listener runs.
+  ///
+  /// It names the input that *opened* the hold, and nothing more. A hold can
+  /// change hands: a directional button on the outer ring is an edge of the
+  /// touch surface, so a thumb is on the pad whenever one is held, and either
+  /// input can carry a key the other opened. Nothing is announced when that
+  /// happens, so this does not answer whether a hold was deliberate — gate a
+  /// held action on [wasSynthetic] and on the hold having reached auto-repeat
+  /// instead. See "Completing a held action" in the README.
   final TvKeyOrigin? origin;
 
   /// What native called the reason, verbatim, or null if it named none —
