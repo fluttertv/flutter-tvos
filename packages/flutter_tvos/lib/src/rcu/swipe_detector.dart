@@ -2,20 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
-
-/// Direction derived from a swipe gesture on the Siri Remote touchpad.
-enum SwipeDirection {
-  left(LogicalKeyboardKey.arrowLeft),
-  right(LogicalKeyboardKey.arrowRight),
-  up(LogicalKeyboardKey.arrowUp),
-  down(LogicalKeyboardKey.arrowDown);
-
-  const SwipeDirection(this.arrowKey);
-
-  /// The arrow key that represents moving focus in this direction.
-  final LogicalKeyboardKey arrowKey;
-}
+import 'tv_direction.dart';
 
 /// Detects swipe gestures from the sequence of normalized touchpad points
 /// emitted by the native plugin.
@@ -74,13 +61,13 @@ class SwipeDetector {
 
     if (absDx < shortThreshold && absDy < shortThreshold) return null;
 
-    final SwipeDirection direction;
+    final TvDirection direction;
     final double magnitude;
     if (absDx >= absDy) {
-      direction = dx >= 0 ? SwipeDirection.right : SwipeDirection.left;
+      direction = dx >= 0 ? TvDirection.right : TvDirection.left;
       magnitude = absDx;
     } else {
-      direction = dy >= 0 ? SwipeDirection.down : SwipeDirection.up;
+      direction = dy >= 0 ? TvDirection.down : TvDirection.up;
       magnitude = absDy;
     }
 
@@ -111,10 +98,14 @@ class SwipeEvent {
     required this.isFast,
   });
 
-  final SwipeDirection direction;
+  final TvDirection direction;
 
   /// Magnitude of the motion that triggered this event, in the same
-  /// normalized `[-1, 1]` coordinate space as the input.
+  /// normalized coordinate space as the input, `-1` to `1`.
+  ///
+  /// Spelled out rather than bracketed: dartdoc reads square brackets as a
+  /// reference even inside backticks, so the interval notation shipped as an
+  /// unresolved-reference warning on every build.
   final double magnitude;
 
   /// `true` if the magnitude crossed `fastThreshold` — caller may want

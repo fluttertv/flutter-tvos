@@ -30,6 +30,43 @@ void main() {
       expect(TvRemoteProtocol.phaseClickEnd, 'click_e');
     });
 
+    test('key provenance wire values', () {
+      expect(TvRemoteProtocol.messageTypeKey, 'key');
+      expect(TvRemoteProtocol.keySourceSwipe, 'swipe');
+      expect(TvRemoteProtocol.keySourceClick, 'click');
+      expect(TvRemoteProtocol.keySourcePress, 'press');
+      expect(TvRemoteProtocol.keySourceMedia, 'media');
+    });
+
+    test('message field names', () {
+      expect(TvRemoteProtocol.fieldType, 'type');
+      expect(TvRemoteProtocol.fieldLogical, 'logical');
+      expect(TvRemoteProtocol.fieldDown, 'down');
+      expect(TvRemoteProtocol.fieldSource, 'source');
+      expect(TvRemoteProtocol.fieldActuation, 'actuation');
+      expect(TvRemoteProtocol.fieldX, 'x');
+      expect(TvRemoteProtocol.fieldY, 'y');
+    });
+
+    test('key actuation wire values', () {
+      expect(TvRemoteProtocol.actuationTouch, 'touch');
+      expect(TvRemoteProtocol.actuationMechanical, 'mechanical');
+    });
+
+    test('release reason wire values', () {
+      expect(TvRemoteProtocol.fieldReleased, 'released');
+      expect(TvRemoteProtocol.releasedUser, 'user');
+      expect(TvRemoteProtocol.releasedSynthetic, 'synthetic');
+    });
+
+    test('capability reply keys and feature names', () {
+      expect(TvRemoteProtocol.replyProtocol, 'protocol');
+      expect(TvRemoteProtocol.replyFeatures, 'features');
+      expect(TvRemoteProtocol.featureKeySources, 'keySources');
+      expect(TvRemoteProtocol.featureKeyActuation, 'keyActuation');
+      expect(TvRemoteProtocol.featureReleaseReason, 'releaseReason');
+    });
+
     test('configure dictionary keys', () {
       expect(TvRemoteProtocol.cfgShortSwipeThreshold, 'shortSwipeThreshold');
       expect(TvRemoteProtocol.cfgFastSwipeThreshold, 'fastSwipeThreshold');

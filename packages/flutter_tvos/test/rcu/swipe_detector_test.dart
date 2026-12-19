@@ -3,6 +3,7 @@
 // found in the LICENSE file.
 
 import 'package:flutter_tvos/src/rcu/swipe_detector.dart';
+import 'package:flutter_tvos/src/rcu/tv_direction.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -19,7 +20,7 @@ void main() {
       detector.onStart(0, 0);
       final event = detector.onMove(0.35, 0);
       expect(event, isNotNull);
-      expect(event!.direction, SwipeDirection.right);
+      expect(event!.direction, TvDirection.right);
       expect(event.isFast, isFalse);
     });
 
@@ -27,18 +28,18 @@ void main() {
       final detector = SwipeDetector();
       detector.onStart(0, 0);
       final event = detector.onMove(-0.4, 0);
-      expect(event!.direction, SwipeDirection.left);
+      expect(event!.direction, TvDirection.left);
     });
 
     test('emits Down/Up on Y delta when bigger than X delta', () {
       final detector = SwipeDetector();
       detector.onStart(0, 0);
       final down = detector.onMove(0.1, 0.35);
-      expect(down!.direction, SwipeDirection.down);
+      expect(down!.direction, TvDirection.down);
 
       detector.onStart(0, 0);
       final up = detector.onMove(0.1, -0.4);
-      expect(up!.direction, SwipeDirection.up);
+      expect(up!.direction, TvDirection.up);
     });
 
     test('flags fast swipes when delta crosses fastThreshold', () {
@@ -53,11 +54,11 @@ void main() {
       detector.onStart(0, 0);
       // First swipe
       final first = detector.onMove(0.35, 0);
-      expect(first!.direction, SwipeDirection.right);
+      expect(first!.direction, TvDirection.right);
       // Another 0.35 from the new segment start should fire again
       final second = detector.onMove(0.7, 0);
       expect(second, isNotNull);
-      expect(second!.direction, SwipeDirection.right);
+      expect(second!.direction, TvDirection.right);
     });
 
     test('onEnd clears active state', () {
@@ -79,23 +80,23 @@ void main() {
       final detector = SwipeDetector();
       detector.onStart(0, 0);
       final right = detector.onMove(0.4, 0);
-      expect(right!.direction, SwipeDirection.right);
+      expect(right!.direction, TvDirection.right);
       // After the first emit, segment start resets to (0.4, 0). Moving
       // to (0.0, -0.4) produces dx=-0.4, dy=-0.4. |dx| == |dy|, so the
       // `absDx >= absDy` branch wins (horizontal), and dx < 0 → Left.
       final next = detector.onMove(0.0, -0.4);
       expect(next, isNotNull);
-      expect(next!.direction, SwipeDirection.left);
+      expect(next!.direction, TvDirection.left);
     });
 
     test('zigzag: each segment picks its own axis', () {
       final detector = SwipeDetector();
       detector.onStart(0, 0);
       final first = detector.onMove(0.35, 0);
-      expect(first!.direction, SwipeDirection.right);
+      expect(first!.direction, TvDirection.right);
       // From (0.35, 0) move to (0.3, -0.35): dx=-0.05, dy=-0.35 → Up
       final second = detector.onMove(0.3, -0.35);
-      expect(second!.direction, SwipeDirection.up);
+      expect(second!.direction, TvDirection.up);
     });
 
     test('barely crosses threshold fires at exactly threshold', () {
@@ -104,7 +105,7 @@ void main() {
       // Just above threshold.
       final event = detector.onMove(0.3001, 0);
       expect(event, isNotNull);
-      expect(event!.direction, SwipeDirection.right);
+      expect(event!.direction, TvDirection.right);
     });
 
     test('starts from corner with small motion stays below threshold', () {
@@ -124,11 +125,11 @@ void main() {
       final detector = SwipeDetector();
       detector.onStart(0, 0);
       final right = detector.onMove(0.4, 0);
-      expect(right!.direction, SwipeDirection.right);
+      expect(right!.direction, TvDirection.right);
       // After reset, segment starts at (0.4, 0). Moving to (0.5, -0.35):
       // dx=0.1, dy=-0.35 → Up dominant.
       final up = detector.onMove(0.5, -0.35);
-      expect(up!.direction, SwipeDirection.up);
+      expect(up!.direction, TvDirection.up);
     });
 
     test('slow swipe (small delta, exact threshold) is not fast', () {
@@ -146,7 +147,7 @@ void main() {
       detector.onStart(0.5, 0.5);
       final event = detector.onMove(0.515, 0.5);
       expect(event, isNotNull);
-      expect(event!.direction, SwipeDirection.right);
+      expect(event!.direction, TvDirection.right);
     });
 
     test('multi-segment continuous swipe of 5 moves emits multiple events',
@@ -165,7 +166,7 @@ void main() {
       }
       expect(events.length, greaterThanOrEqualTo(2),
           reason: 'multi-segment swipe should emit at least 2 events');
-      expect(events.every((e) => e.direction == SwipeDirection.right),
+      expect(events.every((e) => e.direction == TvDirection.right),
           isTrue);
     });
 
@@ -173,11 +174,11 @@ void main() {
       final detector = SwipeDetector();
       detector.onStart(0, 0);
       final right = detector.onMove(0.4, 0);
-      expect(right!.direction, SwipeDirection.right);
+      expect(right!.direction, TvDirection.right);
       // Now starting from (0.4, 0): swipe back left to (-0.1, 0),
       // dx = -0.5, large enough to emit Left.
       final left = detector.onMove(-0.1, 0);
-      expect(left!.direction, SwipeDirection.left);
+      expect(left!.direction, TvDirection.left);
       expect(left.isFast, isTrue,
           reason: 'magnitude 0.5 reaches default fastThreshold 0.5');
     });
