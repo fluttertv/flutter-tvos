@@ -17,6 +17,9 @@ Part of the [flutter-tvos](https://fluttertv.dev) project — an open-source Flu
   from](#where-a-key-came-from-swipe-click-button) — a swipe and a click send
   the same arrow key. Basic focus navigation needs no package —
   the engine provides it (see [Remote Control](#remote-control-siri-remote))
+- **Focus under a screen reader** — let Flutter's focus follow the tvOS focus
+  cursor, so Select activates the widget the viewer was read (see [Flutter's
+  focus under a screen reader](#flutters-focus-under-a-screen-reader))
 - **Title-safe insets** — remove the band UIKit reports on tvOS and nowhere
   else, and apply it where the design wants it (see [The title-safe
   area](#the-title-safe-area))
@@ -761,6 +764,88 @@ That conditional is safe because `TvOSInfo.isTvOS` is decided once for the
 process. A condition that can change while the app runs does not belong in this
 position: the two branches build different subtree roots, so flipping one would
 unmount everything below.
+
+## Flutter's focus under a screen reader
+
+With VoiceOver or Switch Control running, the tvOS focus engine moves the cursor
+to the widget it is reading — and Flutter's own focus does not follow. Select
+arrives as a key, and a key activates whatever Flutter focused, so the viewer
+hears one widget announced and activates another. Measured with VoiceOver on an
+Apple TV 4K running tvOS 27.2.1: a swipe moved the cursor from the first button
+to the third while Flutter's focus stayed on the first, and Select pressed the
+first. Switch Control sets the same flag the engine gates on and is expected to
+behave the same way; that has not been measured.
+
+The engine answers by dispatching a focus action to the node that took native
+focus, and the framework hands that action to whatever `onFocus` handler is on
+that node. Flutter's own `Focus` widget installs one on every platform except
+`TargetPlatform.iOS` — which is what tvOS reports itself as — so on this platform
+the handler has to come from the app.
+
+### In a widget you wrote: one parameter
+
+Put `onFocus` on the `Semantics` the widget already has, beside its tap:
+
+```dart
+Semantics(
+  container: true,
+  button: true,
+  label: title,
+  onFocus: () => _node.requestFocus(),
+  child: InkWell(focusNode: _node, onTap: open, child: artwork),
+)
+```
+
+That is the whole fix for a widget you own. It adds no focus node, keeps every
+inner semantics node, and the handler is already on the node the focus engine
+names. A real app has a handful of focusable widget *classes*, not hundreds of
+call sites, so this is a handful of edits.
+
+### In a widget you cannot edit: the wrapper
+
+For a Material button, a player control or a third-party widget, wrap it:
+
+```dart
+TvOSFollowFocusCursor(
+  child: ElevatedButton(onPressed: play, child: const Text('Play')),
+)
+```
+
+**Wrap a leaf.** The wrapper can only reach the child's semantics node by
+merging the subtree into it, and a merge leaves one node with one tap where
+there were two. A second control drawn on the same tile — a "Record" button, a
+"More info" — stops being reachable with a screen reader on while staying
+reachable with the arrow keys off, which is a control sighted viewers have and
+blind viewers do not. A subtree containing a text field is worse: the field's
+flag lands on the merged node, the engine never sends the focus action to a text
+field, and focus silently stops following for the whole card. Use the recipe
+above for anything composite.
+
+Off tvOS the wrapper builds its child alone and changes nothing, so a shared
+Android TV build pays none of this.
+
+### What neither of them does
+
+**The sync runs one way.** The cursor moves Flutter's focus; Flutter's focus
+never moves the cursor. An app that focuses a node itself — autofocus on a new
+route, a "back to top" button, focus restored after a dialog — leaves the cursor
+where it was, and Select will press what the app focused rather than what was
+read.
+
+**Nothing scrolls a rail by itself.** While an assistive technology runs a swipe
+synthesises no arrow key, so Flutter's directional traversal never runs, and a
+tile fully off screen is marked hidden and the cursor cannot reach it. Scroll
+the rail yourself when focus changes — `Scrollable.ensureVisible` from
+`onFocusChange` — or a 200-tile rail is as long as the screen under VoiceOver.
+Jump rather than animate while an assistive technology runs, and give each item
+a stable key so a rebuild does not destroy the node the cursor is on.
+
+**It needs an engine that dispatches the action** — fluttertv engine 3.50.2 and
+later. On an earlier artifact the handler is simply never called.
+
+All of this disappears when the framework's iOS exclusion is lifted upstream
+(flutter/flutter#150030 is the blocker its TODO names): a plain `Focus` will then
+install the handler itself, inside the widget, with no merge and no wrapper.
 
 ## API Reference
 
