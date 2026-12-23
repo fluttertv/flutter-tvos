@@ -3,6 +3,7 @@
 // found in the LICENSE file.
 
 import 'package:file/file.dart';
+import 'package:flutter_tools/src/base/version.dart';
 import 'package:flutter_tools/src/ios/device_support.dart';
 import 'package:flutter_tools/src/ios/lldb.dart';
 
@@ -37,26 +38,31 @@ class TvosDeviceSupport implements IOSDeviceSupport {
     required String? modelCode,
     required String? operatingSystemVersion,
     String? deviceId,
+    Version? xcodeVersion,
   }) : _homeDirectory = homeDirectory,
        _modelCode = modelCode,
        _operatingSystemVersion = operatingSystemVersion,
-       _deviceId = deviceId;
+       _deviceId = deviceId,
+       _xcodeVersion = xcodeVersion;
 
   final Directory? _homeDirectory;
   final String? _modelCode;
   final String? _operatingSystemVersion;
   final String? _deviceId;
+  final Version? _xcodeVersion;
 
   /// How to get the copy made. Opening the Devices window does not always
-  /// start it for an Apple TV; `xcodebuild -prepareDeviceSupport` (Xcode 16.3
-  /// and later) does. It is given the destination because without one it
-  /// picked another paired device (an Apple Watch) on the Mac this was tried
-  /// on. The CoreDevice identifier is accepted as `id`, as the UDID is.
+  /// start it for an Apple TV; `xcodebuild -prepareDeviceSupport` does. It is
+  /// named from Xcode 16.3 on, the first that knows it, as upstream does for
+  /// iOS. It is given the destination because without one it picked another
+  /// paired device (an Apple Watch) on the Mac this was tried on. The
+  /// CoreDevice identifier is accepted as `id`, as the UDID is.
   String get _howToPrepare {
     const openXcode =
         'Open Xcode with the Apple TV connected (Window ▸ Devices and Simulators) '
         'and wait for it to finish preparing the device, then retry.';
-    if (_deviceId == null) {
+    final Version? xcodeVersion = _xcodeVersion;
+    if (_deviceId == null || xcodeVersion == null || xcodeVersion < Version(16, 3, 0)) {
       return openXcode;
     }
     return '$openXcode If Xcode does not start preparing it, run:\n'
@@ -135,8 +141,7 @@ class TvosDeviceSupport implements IOSDeviceSupport {
             'probably stale or incomplete. $slowOverNetwork\n'
             'Remove it and let Xcode prepare the device again:\n'
             '  1. rm -rf "${device.path}"\n'
-            '  2. Open Xcode with the Apple TV connected (Window ▸ Devices and '
-            'Simulators) and wait for it to finish preparing the device, then retry.';
+            '  2. $_howToPrepare';
       }
       // This message is the only one a slow attach gets: printing it makes LLDB
       // drop the "read from process memory" line that would otherwise produce
@@ -150,8 +155,7 @@ class TvosDeviceSupport implements IOSDeviceSupport {
           'If it is slow every time, the prepared copy may be stale. Remove it and '
           'let Xcode prepare the device again:\n'
           '  1. rm -rf "${device.path}"\n'
-          '  2. Open Xcode with the Apple TV connected (Window ▸ Devices and '
-          'Simulators) and wait for it to finish preparing the device, then retry.';
+          '  2. $_howToPrepare';
     }
 
     final status = device.existsSync()
