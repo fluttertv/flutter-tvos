@@ -7,7 +7,12 @@
   VoiceOver the cursor rides the platform's focus engine and Flutter's focus does
   not follow, so Select — which arrives as a key — activates the widget Flutter
   focused rather than the one the viewer heard. Needs an engine that dispatches
-  the focus action: fluttertv engine 3.50.2 and later.
+  the focus action: fluttertv engine 3.50.4 and later.
+- The wrapper is active on tvOS only. On an iPhone or iPad, which report the same
+  target platform, it builds its child alone.
+- An ancestor that keeps focus out of the wrapped child, such as `ExcludeFocus`
+  or a route on its way out, is left silent instead of being reported as a child
+  with nothing to focus.
 - For a widget you wrote, no wrapper is needed and none should be used: put
   `onFocus` on the `Semantics` it already has, beside its tap. The wrapper has to
   merge the child's semantics to reach the right node, which makes a second
