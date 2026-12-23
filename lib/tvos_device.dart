@@ -30,6 +30,7 @@ import 'tvos_application_package.dart';
 import 'tvos_build_info.dart';
 import 'tvos_builder.dart';
 import 'tvos_device_support.dart';
+import 'tvos_vm_service_forward.dart';
 
 /// A log reader that captures logs from a physical tvOS device via devicectl.
 ///
@@ -424,6 +425,7 @@ class TvosDevice extends Device {
         : globals.fs.directory(globals.fsUtils.homeDirPath),
     modelCode: modelCode,
     operatingSystemVersion: deviceSupportVersion,
+    deviceId: id,
   );
 
   DeviceLogReader? _logReader;
@@ -981,7 +983,7 @@ class TvosDevice extends Device {
         }
         if (xcodeUri != null) {
           logger.printTrace('VM service (via Xcode + mDNS) available at: $xcodeUri');
-          return LaunchResult.succeeded(vmServiceUri: xcodeUri);
+          return LaunchResult.succeeded(vmServiceUri: await _throughLoopback(xcodeUri));
         }
         // Returning succeeded() with no vmServiceUri makes the resident runner
         // report success while hot reload / DevTools silently do nothing — warn
@@ -1059,7 +1061,7 @@ class TvosDevice extends Device {
           'is simply slow to publish.',
         );
       }
-      vmServiceUri = reachable;
+      vmServiceUri = await _throughLoopback(reachable);
     }
 
     if (vmServiceUri != null) {
@@ -1085,7 +1087,42 @@ class TvosDevice extends Device {
   /// the Xcode debugger can take the device over cleanly. Killing the
   /// `--console` launch process (held by the log reader) terminates the
   /// `--start-stopped` app instance on the device.
+  TvosVmServiceForward? _vmServiceForward;
+
+  /// Returns a loopback URI that relays to [deviceUri], the VM Service at the
+  /// Apple TV's own address. The service refuses requests addressed to that
+  /// address; see [TvosVmServiceForward]. If the relay cannot be set up the
+  /// device URI is returned as it is, and the connection fails with the
+  /// service's 403 rather than with nothing to go on.
+  Future<Uri> _throughLoopback(Uri deviceUri) async {
+    await _closeVmServiceForward();
+    try {
+      final TvosVmServiceForward forward = _vmServiceForward = await vmServiceForwardFactory(
+        deviceUri.host,
+        deviceUri.port,
+      );
+      final Uri local = forward.rewrite(deviceUri);
+      logger.printTrace('Relaying $local to the VM Service at $deviceUri');
+      return local;
+    } on Object catch (e) {
+      logger.printTrace('Could not relay the VM Service through loopback: $e');
+      return deviceUri;
+    }
+  }
+
+  /// How [_throughLoopback] opens a relay. Replaced in tests.
+  @visibleForTesting
+  Future<TvosVmServiceForward> Function(String host, int port) vmServiceForwardFactory =
+      (String host, int port) => TvosVmServiceForward.start(deviceHost: host, devicePort: port);
+
+  Future<void> _closeVmServiceForward() async {
+    final TvosVmServiceForward? forward = _vmServiceForward;
+    _vmServiceForward = null;
+    await forward?.close();
+  }
+
   Future<void> _teardownDeviceLaunch() async {
+    unawaited(_closeVmServiceForward());
     _lldb?.exit();
     _lldb = null;
     unawaited(_lldbLogForwarder?.exit());
@@ -1808,6 +1845,7 @@ class TvosDevice extends Device {
   @override
   Future<void> dispose() async {
     _logReader?.dispose();
+    unawaited(_closeVmServiceForward());
     // dispose() runs on abnormal teardown, `flutter-tvos attach` exit, and
     // hot-restart — paths where stopApp() may not fire. If the Xcode debugger
     // fallback was active, exit it here too so the osascript automation process
