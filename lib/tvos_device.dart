@@ -1083,10 +1083,7 @@ class TvosDevice extends Device {
     return LaunchResult.succeeded();
   }
 
-  /// Tears down the in-flight devicectl `--console` launch and lldb session so
-  /// the Xcode debugger can take the device over cleanly. Killing the
-  /// `--console` launch process (held by the log reader) terminates the
-  /// `--start-stopped` app instance on the device.
+  /// The relay to the VM Service of the app on the device, while there is one.
   TvosVmServiceForward? _vmServiceForward;
 
   /// Returns a loopback URI that relays to [deviceUri], the VM Service at the
@@ -1121,6 +1118,10 @@ class TvosDevice extends Device {
     await forward?.close();
   }
 
+  /// Tears down the in-flight devicectl `--console` launch and lldb session so
+  /// the Xcode debugger can take the device over cleanly. Killing the
+  /// `--console` launch process (held by the log reader) terminates the
+  /// `--start-stopped` app instance on the device.
   Future<void> _teardownDeviceLaunch() async {
     unawaited(_closeVmServiceForward());
     _lldb?.exit();

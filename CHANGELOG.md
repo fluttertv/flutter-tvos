@@ -9,6 +9,16 @@ All notable changes to flutter-tvos will be documented here.
 - Forward `--disable-service-origin-check` when launching on a physical Apple TV
   so the debugger can connect over the network while VM service token authentication stays enabled.
 
+### Fixed
+
+- **`flutter-tvos run --debug` connects to a physical Apple TV.** The app
+  started, but the Dart VM Service refused the tool with a 403, because it does
+  not accept a request addressed to the Apple TV's network address. The tool now
+  relays a port on the Mac to it and connects there, so hot reload and hot
+  restart work without a flag, and the service's own checks stay on.
+- The warning that Xcode has not prepared debugger support for the Apple TV also
+  names the command that prepares it, for when the Devices window does not start it.
+
 ## [1.13.2] - 2026-12-10
 
 ### Changed
