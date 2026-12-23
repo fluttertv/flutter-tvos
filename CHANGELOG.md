@@ -13,7 +13,7 @@ All notable changes to flutter-tvos will be documented here.
 
 - **Upgraded to Flutter 3.50.4** (`fd84ba6db81a704a5cc59ea539c3ecc244c930b3`).
   Engine artifacts rebuilt from the ported patch set and published as
-  [`engine-579d92ddd49aa1641c8b767c6b56023f5fbeb81a`](https://github.com/fluttertv/engine-artifacts/releases/tag/engine-579d92ddd49aa1641c8b767c6b56023f5fbeb81a).
+  [`engine-7a904a4ec96359e054640263ed226dae1ad46ab5`](https://github.com/fluttertv/engine-artifacts/releases/tag/engine-7a904a4ec96359e054640263ed226dae1ad46ab5).
 - **VoiceOver and Flutter's focus stay together.** When Flutter's focus moves,
   the tvOS focus and the VoiceOver cursor move with it, so Select activates the
   widget that was read out, and a row can be walked past its visible edge. The
