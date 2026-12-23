@@ -2,6 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_tvos/flutter_tvos.dart';
@@ -16,10 +17,11 @@ void main() {
   final TargetPlatformVariant tvos =
       TargetPlatformVariant.only(TargetPlatform.iOS);
 
-  // The wrapper asks the operating system, and a test host is never tvOS. The
-  // cases about other platforms switch this back off.
-  setUp(() => TvOSFollowFocusCursor.debugForceTvosForTesting = true);
-  tearDown(() => TvOSFollowFocusCursor.debugForceTvosForTesting = false);
+  // The wrapper asks the operating system, and a test host is never tvOS. This
+  // answers in its place, so a wrapper that stops asking fails either here or
+  // in the cases about other platforms, which answer false.
+  setUp(() => FlutterTvosPlatform.debugIsTvosOverride = true);
+  tearDown(() => FlutterTvosPlatform.debugIsTvosOverride = null);
 
   /// Sends what the engine sends when the tvOS focus engine lands native focus
   /// on this node. Resolved through [WidgetTester.getSemantics] so that it names
@@ -32,6 +34,19 @@ void main() {
 
   Widget host(Widget body) =>
       MaterialApp(home: Scaffold(body: Column(children: <Widget>[body])));
+
+  /// The lines [body] prints for a developer.
+  Future<List<String>> printedBy(Future<void> Function() body) async {
+    final List<String> lines = <String>[];
+    final DebugPrintCallback original = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) => lines.add(message ?? '');
+    try {
+      await body();
+    } finally {
+      debugPrint = original;
+    }
+    return lines;
+  }
 
   group('the recipe this package recommends', () {
     testWidgets('onFocus on a widget own Semantics needs no wrapper',
@@ -208,6 +223,25 @@ void main() {
       );
     }, variant: tvos);
 
+    testWidgets('and a container with a focus node does not hide that',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(host(
+        TvOSFollowFocusCursor(
+          child: FocusTraversalGroup(
+            child: GestureDetector(onTap: () {}, child: const Text('Tile')),
+          ),
+        ),
+      ));
+
+      sendFocusTo(tester, find.text('Tile'));
+      await tester.pump();
+      expect(
+        tester.takeException(),
+        isA<StateError>().having((StateError e) => e.message, 'message',
+            contains('no focusable descendant')),
+      );
+    }, variant: tvos);
+
     testWidgets('an explicit node that is in no tree, and no deferred steal',
         (WidgetTester tester) async {
       final FocusNode detached = FocusNode(debugLabel: 'detached');
@@ -267,13 +301,14 @@ void main() {
         <String, Widget Function(bool, Widget)>{
       'ExcludeFocus': (bool keepOut, Widget child) =>
           ExcludeFocus(excluding: keepOut, child: child),
+      // What a route's scope is while the route is on its way out.
       'a scope that cannot request focus': (bool keepOut, Widget child) =>
           FocusScope(canRequestFocus: !keepOut, child: child),
     };
 
     for (final MapEntry<String, Widget Function(bool, Widget)> way
         in ways.entries) {
-      testWidgets('${way.key} is left silent and does not use up the report',
+      testWidgets('${way.key} is not reported and does not use up the report',
           (WidgetTester tester) async {
         final FocusNode button = FocusNode(debugLabel: 'button');
         addTearDown(button.dispose);
@@ -287,10 +322,25 @@ void main() {
         );
 
         await tester.pumpWidget(app(keepOut: true, child: focusable));
-        sendFocusTo(tester, find.text('One'));
-        await tester.pump();
+        final List<String> printed = await printedBy(() async {
+          for (int landing = 0; landing < 2; landing++) {
+            sendFocusTo(tester, find.text('One'));
+            await tester.pump();
+          }
+        });
         expect(tester.takeException(), isNull);
         expect(button.hasPrimaryFocus, isFalse);
+        // A developer who excluded the control and left its semantics is told,
+        // once. A route on its way out is no reason to say anything.
+        expect(
+          printed,
+          way.key == 'ExcludeFocus'
+              ? <Matcher>[
+                  allOf(contains('ExcludeFocus keeps focus out'),
+                      contains('ExcludeSemantics')),
+                ]
+              : isEmpty,
+        );
 
         // Lifted again, the same wrapper works.
         await tester.pumpWidget(app(keepOut: false, child: focusable));
@@ -315,12 +365,85 @@ void main() {
     }
   });
 
+  group('a child whose own node takes no focus is not one that has none', () {
+    // A tile with focus the app manages itself. A GestureDetector, which the
+    // report blames, is nowhere in it.
+    final Map<String, (Widget, String)> children = <String, (Widget, String)>{
+      'ExcludeFocus around the control': (
+        ExcludeFocus(child: InkWell(onTap: () {}, child: const Text('One'))),
+        'ExcludeFocus keeps focus out',
+      ),
+      'canRequestFocus: false': (
+        InkWell(
+          canRequestFocus: false,
+          onTap: () {},
+          child: const Text('One'),
+        ),
+        'canRequestFocus set to false',
+      ),
+    };
+
+    for (final MapEntry<String, (Widget, String)> child in children.entries) {
+      testWidgets(child.key, (WidgetTester tester) async {
+        await tester.pumpWidget(
+          host(TvOSFollowFocusCursor(child: child.value.$1)),
+        );
+        final List<String> printed = await printedBy(() async {
+          sendFocusTo(tester, find.text('One'));
+          await tester.pump();
+        });
+        expect(tester.takeException(), isNull);
+        expect(printed, <Matcher>[contains(child.value.$2)]);
+
+        // The report is still there for a child that really has no node.
+        await tester.pumpWidget(host(
+          TvOSFollowFocusCursor(
+            child: GestureDetector(onTap: () {}, child: const Text('Tile')),
+          ),
+        ));
+        sendFocusTo(tester, find.text('Tile'));
+        await tester.pump();
+        expect(tester.takeException(), isA<StateError>());
+      }, variant: tvos);
+    }
+
+    testWidgets('an explicit node the app has switched off',
+        (WidgetTester tester) async {
+      final FocusNode managed = FocusNode(debugLabel: 'play button');
+      addTearDown(managed.dispose);
+      await tester.pumpWidget(host(
+        TvOSFollowFocusCursor(
+          focusNode: managed,
+          child: InkWell(
+            focusNode: managed,
+            onTap: () {},
+            child: const Text('One'),
+          ),
+        ),
+      ));
+
+      // As an app does while its own dialog is up.
+      managed.canRequestFocus = false;
+      final List<String> printed = await printedBy(() async {
+        sendFocusTo(tester, find.text('One'));
+        await tester.pump();
+      });
+      expect(tester.takeException(), isNull);
+      expect(printed, <Matcher>[contains('(play button) has canRequestFocus')]);
+
+      managed.canRequestFocus = true;
+      sendFocusTo(tester, find.text('One'));
+      await tester.pump();
+      expect(managed.hasPrimaryFocus, isTrue);
+    }, variant: tvos);
+  });
+
   testWidgets('on an iPhone or iPad it builds the child alone',
       (WidgetTester tester) async {
     // Same target platform as tvOS, different operating system. This is what a
     // shared build runs on a phone, where a merge would take the second control
     // away from VoiceOver.
-    TvOSFollowFocusCursor.debugForceTvosForTesting = false;
+    FlutterTvosPlatform.debugIsTvosOverride = false;
     await tester.pumpWidget(host(
       TvOSFollowFocusCursor(
         child: Row(children: <Widget>[
@@ -346,7 +469,7 @@ void main() {
 
   testWidgets('off tvOS it builds the child alone, with no merge',
       (WidgetTester tester) async {
-    TvOSFollowFocusCursor.debugForceTvosForTesting = false;
+    FlutterTvosPlatform.debugIsTvosOverride = false;
     await tester.pumpWidget(host(
       TvOSFollowFocusCursor(
         child: ElevatedButton(onPressed: () {}, child: const Text('One')),

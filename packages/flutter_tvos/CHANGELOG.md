@@ -10,9 +10,12 @@
   the focus action: fluttertv engine 3.50.4 and later.
 - The wrapper is active on tvOS only. On an iPhone or iPad, which report the same
   target platform, it builds its child alone.
-- An ancestor that keeps focus out of the wrapped child, such as `ExcludeFocus`
-  or a route on its way out, is left silent instead of being reported as a child
-  with nothing to focus.
+- A wrapped child that has a focus node but takes no focus, because of
+  `ExcludeFocus`, `canRequestFocus: false` or a route on its way out, is not
+  reported as a child with nothing to focus. A debug build says once what keeps
+  the focus out.
+- `FlutterTvosPlatform.debugIsTvosOverride` lets a test, which never runs on tvOS,
+  build what the wrapper builds there.
 - For a widget you wrote, no wrapper is needed and none should be used: put
   `onFocus` on the `Semantics` it already has, beside its tap. The wrapper has to
   merge the child's semantics to reach the right node, which makes a second

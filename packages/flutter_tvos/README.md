@@ -826,14 +826,21 @@ child alone and changes nothing, so a shared build pays none of this.
 
 ### What to know about both
 
-**They cover one direction.** The cursor moves Flutter's focus. The other
-direction needs nothing from you: when Flutter's focus moves, the engine takes
-the cursor along.
+**They cover one direction.** The cursor moves Flutter's focus. The other one is
+the engine's: when Flutter's focus moves, it takes the cursor along, from a
+widget of your app that the cursor is on. Where the cursor starts is up to tvOS,
+after a cold start or when a dialog closes. Right after launch it can still be
+behind Flutter's focus until the next key press.
 
-**The platform scrolls the list.** A swipe synthesises no arrow key while an
-assistive technology runs, so it is tvOS and not Flutter's directional traversal
-that brings an off-screen tile in. Give each item a stable key, so that a rebuild
-does not destroy the node the cursor is on.
+**tvOS scrolls as well.** A swipe synthesises no arrow key while an assistive
+technology runs, so it is tvOS and not Flutter's directional traversal that
+brings an off-screen tile in. After an arrow key both scroll, and the row may not
+come to rest where Flutter put it: the focused tile can be left partly cut off.
+If you see that, scroll it in yourself when it takes focus, with
+`Scrollable.ensureVisible` from `onFocusChange`, and jump rather than animate
+while an assistive technology runs, so that two movements do not pull at one row.
+Give each item a stable key, so that a rebuild does not destroy the node the
+cursor is on.
 
 **They need an engine that dispatches the action** — fluttertv engine 3.50.4 and
 later. On an earlier one the handler is simply never called.
