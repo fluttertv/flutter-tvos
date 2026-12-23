@@ -58,7 +58,7 @@ flutter-tvos run -d <device_id>
 - **After a tvOS update** Xcode has to prepare debugger support for the device first. The tool says so when it is missing, and names the command that prepares it.
 - **Connect to the address on your Mac.** The app's Dart VM Service answers requests sent to the Apple TV's own address with a 403. The tool therefore relays a port on your Mac to the TV and prints that address, `http://127.0.0.1:<port>/`. VS Code and DevTools use it as they do for a simulator. It works until `flutter-tvos run` ends.
 
-Add `--disable-service-origin-check` only when something has to connect to the Apple TV's own address, such as a debugger on another computer. It switches off the service's check of where a request comes from and keeps the token in the address. It cannot be combined with `--disable-service-auth-codes`.
+Add `--disable-service-origin-check` only when something has to connect to the Apple TV's own address. It switches off the service's check of where a request comes from and keeps the token in the address. It cannot be combined with `--disable-service-auth-codes`. A debugger on another computer needs `--no-dds` as well: without it the service sends the debugger on to an address that only your Mac can open.
 
 > **Note:** a debug build listens on your local network while it runs. Use a network you trust.
 
