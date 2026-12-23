@@ -107,3 +107,41 @@ jobs:
       - name: Analyze packages/flutter_tvos
         working-directory: packages/flutter_tvos
         run: ../../flutter/bin/flutter analyze --fatal-infos
+
+  # Sync main starts only when every job here is green, and a release starts
+  # from main. So this is what keeps a version from going out before the engine
+  # it pins can be downloaded.
+  #
+  # A Flutter port is two pull requests: one in fluttertv/engine, which Codemagic
+  # builds for a few hours once it is merged, and one here, which pins the result.
+  # They are meant to be merged together, so this waits instead of failing. When
+  # the engine is there, the run turns green and the release follows by itself.
+  #
+  # Skipped on a pull request, where a missing engine is the normal state.
+  engine:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait for the pinned engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(tr -d '[:space:]' < bin/internal/engine.version)
+          # Below GitHub's limit of 6 hours for a job, so that the message at the
+          # end is printed. A draft release does not count: this endpoint only
+          # knows published ones.
+          DEADLINE=$((SECONDS + 340 * 60))
+          until gh api "repos/fluttertv/engine-artifacts/releases/tags/$TAG" --silent 2>/dev/null; do
+            if [ "$SECONDS" -ge "$DEADLINE" ]; then
+              echo "::error::$TAG is not published, so main stays where it is and nothing is released."
+              echo "Its build runs on Codemagic after the engine's pull request is merged."
+              echo "Once it is published, re-run this job. If the engine was published under"
+              echo "another name, pin that one in bin/internal/engine.version."
+              exit 1
+            fi
+            echo "$(date -u '+%H:%M') UTC: $TAG is not published yet"
+            sleep 300
+          done
+          echo "$TAG is published."
