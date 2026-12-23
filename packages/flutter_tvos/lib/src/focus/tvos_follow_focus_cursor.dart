@@ -2,8 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/widgets.dart'
     show
@@ -18,6 +17,8 @@ import 'package:flutter/widgets.dart'
         State,
         StatefulWidget,
         Widget;
+
+import '../platform_extension.dart' show FlutterTvosPlatform;
 
 /// Moves Flutter's focus to a focusable you cannot edit, when the tvOS focus
 /// cursor lands on it.
@@ -82,21 +83,21 @@ import 'package:flutter/widgets.dart'
 ///
 /// ## What it does not do
 ///
-/// The sync runs one way. The cursor moves Flutter's focus; Flutter's focus
-/// never moves the cursor. An app that focuses a node itself -- autofocus on a
-/// new route, a "back to top" button, focus restored after a dialog -- leaves
-/// the cursor where it was.
+/// It covers one direction: the cursor moves Flutter's focus. The other one is
+/// the engine's own. When Flutter's focus moves, the engine that dispatches the
+/// focus action also takes the cursor along, so nothing has to be wrapped for
+/// it.
 ///
-/// While an assistive technology runs, a swipe synthesises no arrow key, so
-/// Flutter's directional traversal never runs and nothing scrolls a list on its
-/// own; a tile fully off screen is marked hidden and the cursor cannot reach it.
-/// Scroll the rail yourself when focus changes, give each item a stable key, and
-/// jump rather than animate while an assistive technology runs.
+/// A swipe synthesises no arrow key while an assistive technology runs, so it is
+/// the platform and not Flutter's directional traversal that scrolls a list to
+/// the tile the cursor went to. Give each item a stable key, so that a rebuild
+/// does not destroy the node the cursor is on.
 ///
-/// On any platform other than tvOS this is a passthrough that builds [child]
-/// alone: the framework registers the handler itself there, and merging the
-/// subtree would cost a shared Android TV build an accessibility regression for
-/// no gain.
+/// On any platform other than tvOS, an iPhone or iPad included, this is a
+/// passthrough that builds [child] alone. Nothing asks for focus through this
+/// action on a phone, every other platform's [Focus] registers the handler
+/// itself, and merging the subtree would cost a shared build an accessibility
+/// regression for no gain.
 class TvOSFollowFocusCursor extends StatefulWidget {
   /// Creates a wrapper that lets the tvOS focus cursor move Flutter's focus.
   const TvOSFollowFocusCursor({super.key, this.focusNode, required this.child});
@@ -109,6 +110,11 @@ class TvOSFollowFocusCursor extends StatefulWidget {
 
   /// The focusable widget whose focus should follow the cursor.
   final Widget child;
+
+  /// Makes a test, which never runs on tvOS, build the wrapper instead of the
+  /// passthrough.
+  @visibleForTesting
+  static bool debugForceTvosForTesting = false;
 
   @override
   State<TvOSFollowFocusCursor> createState() => _TvOSFollowFocusCursorState();
@@ -175,6 +181,15 @@ class _TvOSFollowFocusCursorState extends State<TvOSFollowFocusCursor> {
       // -- and moving focus into it would be worse than the mismatch.
       return;
     }
+    // The same silence as above, for the same reason. An ancestor that keeps
+    // focus out -- ExcludeFocus, or a route's scope while it is on its way out --
+    // makes every node below refuse, which the walk cannot tell from a child that
+    // owns none. Reporting it would call a decision a defect, and spend the one
+    // report this widget makes on it.
+    if (_probe.ancestors
+        .any((FocusNode ancestor) => !ancestor.descendantsAreFocusable)) {
+      return;
+    }
     // Outermost first, by walking children a level at a time. `descendants` is
     // post-order, so its first focusable is the *deepest* one: for a tile whose
     // row ends in an icon button that picks the icon, while the merge has put
@@ -198,9 +213,16 @@ class _TvOSFollowFocusCursorState extends State<TvOSFollowFocusCursor> {
         'is no node to focus -- a GestureDetector or a bare tappable owns none');
   }
 
+  /// Asks the operating system rather than `defaultTargetPlatform`, which is iOS
+  /// on an iPhone and an iPad as well. The web comes first because there is no
+  /// operating system to ask there, and asking throws.
+  bool get _onTvos =>
+      TvOSFollowFocusCursor.debugForceTvosForTesting ||
+      (!kIsWeb && FlutterTvosPlatform.isTvos);
+
   @override
   Widget build(BuildContext context) {
-    if (defaultTargetPlatform != TargetPlatform.iOS) {
+    if (!_onTvos) {
       return widget.child;
     }
     // [MergeSemantics] is load-bearing, not decoration. The focus engine only

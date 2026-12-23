@@ -16,6 +16,11 @@ void main() {
   final TargetPlatformVariant tvos =
       TargetPlatformVariant.only(TargetPlatform.iOS);
 
+  // The wrapper asks the operating system, and a test host is never tvOS. The
+  // cases about other platforms switch this back off.
+  setUp(() => TvOSFollowFocusCursor.debugForceTvosForTesting = true);
+  tearDown(() => TvOSFollowFocusCursor.debugForceTvosForTesting = false);
+
   /// Sends what the engine sends when the tvOS focus engine lands native focus
   /// on this node. Resolved through [WidgetTester.getSemantics] so that it names
   /// the same node the asserts do: a label finder matches the inner node a merge
@@ -255,8 +260,93 @@ void main() {
     }, variant: tvos);
   });
 
+  group('an ancestor that keeps focus out is a decision, not a defect', () {
+    // Both make every node below them refuse focus while its tap stays in the
+    // semantics tree, so the cursor can still land there and the engine asks.
+    final Map<String, Widget Function(bool, Widget)> ways =
+        <String, Widget Function(bool, Widget)>{
+      'ExcludeFocus': (bool keepOut, Widget child) =>
+          ExcludeFocus(excluding: keepOut, child: child),
+      'a scope that cannot request focus': (bool keepOut, Widget child) =>
+          FocusScope(canRequestFocus: !keepOut, child: child),
+    };
+
+    for (final MapEntry<String, Widget Function(bool, Widget)> way
+        in ways.entries) {
+      testWidgets('${way.key} is left silent and does not use up the report',
+          (WidgetTester tester) async {
+        final FocusNode button = FocusNode(debugLabel: 'button');
+        addTearDown(button.dispose);
+        Widget app({required bool keepOut, required Widget child}) => host(
+              way.value(keepOut, TvOSFollowFocusCursor(child: child)),
+            );
+        final Widget focusable = ElevatedButton(
+          focusNode: button,
+          onPressed: () {},
+          child: const Text('One'),
+        );
+
+        await tester.pumpWidget(app(keepOut: true, child: focusable));
+        sendFocusTo(tester, find.text('One'));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(button.hasPrimaryFocus, isFalse);
+
+        // Lifted again, the same wrapper works.
+        await tester.pumpWidget(app(keepOut: false, child: focusable));
+        sendFocusTo(tester, find.text('One'));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(button.hasPrimaryFocus, isTrue);
+
+        // And it still has its one report for a child that really owns no node.
+        await tester.pumpWidget(app(
+          keepOut: false,
+          child: GestureDetector(onTap: () {}, child: const Text('Tile')),
+        ));
+        sendFocusTo(tester, find.text('Tile'));
+        await tester.pump();
+        expect(
+          tester.takeException(),
+          isA<StateError>().having((StateError e) => e.message, 'message',
+              contains('no focusable descendant')),
+        );
+      }, variant: tvos);
+    }
+  });
+
+  testWidgets('on an iPhone or iPad it builds the child alone',
+      (WidgetTester tester) async {
+    // Same target platform as tvOS, different operating system. This is what a
+    // shared build runs on a phone, where a merge would take the second control
+    // away from VoiceOver.
+    TvOSFollowFocusCursor.debugForceTvosForTesting = false;
+    await tester.pumpWidget(host(
+      TvOSFollowFocusCursor(
+        child: Row(children: <Widget>[
+          ElevatedButton(onPressed: () {}, child: const Text('Play')),
+          ElevatedButton(onPressed: () {}, child: const Text('Record')),
+        ]),
+      ),
+    ));
+
+    final SemanticsNode play = tester.getSemantics(find.text('Play'));
+    final SemanticsNode record = tester.getSemantics(find.text('Record'));
+    expect(play.id, isNot(record.id));
+    expect(play.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    expect(record.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    expect(
+      find.descendant(
+        of: find.byType(TvOSFollowFocusCursor),
+        matching: find.byType(MergeSemantics),
+      ),
+      findsNothing,
+    );
+  }, variant: tvos);
+
   testWidgets('off tvOS it builds the child alone, with no merge',
       (WidgetTester tester) async {
+    TvOSFollowFocusCursor.debugForceTvosForTesting = false;
     await tester.pumpWidget(host(
       TvOSFollowFocusCursor(
         child: ElevatedButton(onPressed: () {}, child: const Text('One')),
