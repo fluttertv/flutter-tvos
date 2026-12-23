@@ -1,3 +1,19 @@
+## Unreleased
+
+### Flutter's focus under a screen reader
+
+- New: `TvOSFollowFocusCursor`, a wrapper that moves Flutter's focus to a
+  focusable you cannot edit when the tvOS focus cursor lands on it. Under
+  VoiceOver the cursor rides the platform's focus engine and Flutter's focus does
+  not follow, so Select — which arrives as a key — activates the widget Flutter
+  focused rather than the one the viewer heard. Needs an engine that dispatches
+  the focus action: fluttertv engine 3.50.2 and later.
+- For a widget you wrote, no wrapper is needed and none should be used: put
+  `onFocus` on the `Semantics` it already has, beside its tap. The wrapper has to
+  merge the child's semantics to reach the right node, which makes a second
+  control inside the subtree unreachable with a screen reader on. The README
+  leads with the recipe for that reason.
+
 ## 1.2.0
 
 ### Where a remote key came from

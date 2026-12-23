@@ -10,6 +10,28 @@ int pauseMenuShown = 0;
 void showPauseMenu() => pauseMenuShown++;
 const Widget gameView = SizedBox.shrink();
 
+// README — "Flutter's focus under a screen reader", the in-widget recipe.
+final FocusNode _tileNode = FocusNode();
+void openTile() {}
+const Widget artwork = SizedBox.shrink();
+
+Widget focusFollowsCursorInOwnWidget() {
+  return Semantics(
+    container: true,
+    button: true,
+    label: 'title',
+    onFocus: () => _tileNode.requestFocus(),
+    child: GestureDetector(onTap: openTile, child: artwork),
+  );
+}
+
+// README — "Flutter's focus under a screen reader", the wrapper.
+Widget focusFollowsCursorWrapper() {
+  return TvOSFollowFocusCursor(
+    child: GestureDetector(onTap: openTile, child: artwork),
+  );
+}
+
 // README — "Menu and Back", the Focus recipe.
 Widget backViaFocus() {
   return Focus(
