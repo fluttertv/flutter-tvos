@@ -4,7 +4,7 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show InternetAddress, Process;
+import 'dart:io' show InternetAddress, Process, SocketException;
 
 import 'package:file/file.dart';
 import 'package:flutter_tools/src/application_package.dart';
@@ -91,6 +91,7 @@ class TvosPhysicalDeviceLogReader implements DeviceLogReader {
     String deviceId,
     String bundleId, {
     bool startStopped = false,
+    bool disableServiceAuthCodes = false,
     bool disableServiceOriginCheck = false,
   }) async {
     // Wrap in `script -t 0 /dev/null` to convince devicectl it has a TTY and
@@ -109,13 +110,12 @@ class TvosPhysicalDeviceLogReader implements DeviceLogReader {
       // - vm-service-host=0.0.0.0 makes the Dart VM bind on every interface
       //   (default is loopback only, unreachable from the Mac).
       // - enable-dart-profiling so DevTools timeline is populated.
-      // - disable-service-auth-codes drops the URL path token, making it
-      //   easy to construct the final URI from mDNS host:port.
+      // The service's two protections stay on unless the user switches one off.
+      // Listening on every interface, the token in its address is what keeps
+      // others on the network from attaching to the app.
       '--enable-dart-profiling',
-      if (disableServiceOriginCheck)
-        '--disable-service-origin-check'
-      else
-        '--disable-service-auth-codes',
+      if (disableServiceAuthCodes) '--disable-service-auth-codes',
+      if (disableServiceOriginCheck) '--disable-service-origin-check',
       '--vm-service-host=0.0.0.0',
     ];
     _logProcess = await globals.processManager.start(cmd);
@@ -426,6 +426,7 @@ class TvosDevice extends Device {
     modelCode: modelCode,
     operatingSystemVersion: deviceSupportVersion,
     deviceId: id,
+    xcodeVersion: globals.xcode?.currentVersion,
   );
 
   DeviceLogReader? _logReader;
@@ -878,6 +879,7 @@ class TvosDevice extends Device {
       id,
       bundleId,
       startStopped: needsDebugger,
+      disableServiceAuthCodes: debuggingOptions.disableServiceAuthCodes,
       disableServiceOriginCheck: debuggingOptions.disableServiceOriginCheck,
     );
 
@@ -983,7 +985,9 @@ class TvosDevice extends Device {
         }
         if (xcodeUri != null) {
           logger.printTrace('VM service (via Xcode + mDNS) available at: $xcodeUri');
-          return LaunchResult.succeeded(vmServiceUri: await _throughLoopback(xcodeUri));
+          return LaunchResult.succeeded(
+            vmServiceUri: await vmServiceUriForTool(xcodeUri, debuggingOptions),
+          );
         }
         // Returning succeeded() with no vmServiceUri makes the resident runner
         // report success while hot reload / DevTools silently do nothing — warn
@@ -1061,7 +1065,7 @@ class TvosDevice extends Device {
           'is simply slow to publish.',
         );
       }
-      vmServiceUri = await _throughLoopback(reachable);
+      vmServiceUri = await vmServiceUriForTool(reachable, debuggingOptions);
     }
 
     if (vmServiceUri != null) {
@@ -1086,31 +1090,68 @@ class TvosDevice extends Device {
   /// The relay to the VM Service of the app on the device, while there is one.
   TvosVmServiceForward? _vmServiceForward;
 
-  /// Returns a loopback URI that relays to [deviceUri], the VM Service at the
-  /// Apple TV's own address. The service refuses requests addressed to that
-  /// address; see [TvosVmServiceForward]. If the relay cannot be set up the
-  /// device URI is returned as it is, and the connection fails with the
-  /// service's 403 rather than with nothing to go on.
-  Future<Uri> _throughLoopback(Uri deviceUri) async {
+  /// Where the tool finds the VM Service that is at [deviceUri], an address of
+  /// the Apple TV itself.
+  ///
+  /// The service refuses requests addressed to the device, so this is a loopback
+  /// port that relays to it; see [TvosVmServiceForward]. With
+  /// `--disable-service-origin-check` it accepts them, and somebody on the
+  /// network is meant to use that address, so it is printed and used as it is.
+  @visibleForTesting
+  Future<Uri> vmServiceUriForTool(Uri deviceUri, DebuggingOptions debuggingOptions) async {
     await _closeVmServiceForward();
+    if (debuggingOptions.disableServiceOriginCheck) {
+      logger.printStatus('The Dart VM Service on the Apple TV is available at: $deviceUri');
+      return deviceUri;
+    }
+
+    Future<TvosVmServiceForward> relayOn(int hostPort) => vmServiceForwardFactory(
+      deviceHost: deviceUri.host,
+      devicePort: deviceUri.port,
+      hostPort: hostPort,
+      onUnreachable: (Object error) => logger.printWarning(
+        'The app on the Apple TV does not answer at ${deviceUri.authority}: $error\n'
+        'Still trying. Check that the Apple TV is awake and on the same network as '
+        'this Mac, and that your terminal has Local Network permission (System '
+        'Settings ▸ Privacy & Security ▸ Local Network).',
+      ),
+    );
+
     try {
-      final TvosVmServiceForward forward = _vmServiceForward = await vmServiceForwardFactory(
-        deviceUri.host,
-        deviceUri.port,
-      );
+      final int hostPort = debuggingOptions.hostVmServicePort ?? 0;
+      TvosVmServiceForward forward;
+      try {
+        forward = await relayOn(hostPort);
+      } on SocketException catch (e) {
+        if (hostPort == 0) {
+          rethrow;
+        }
+        logger.printWarning('Port $hostPort on this Mac cannot be used, taking another one: $e');
+        forward = await relayOn(0);
+      }
+      _vmServiceForward = forward;
       final Uri local = forward.rewrite(deviceUri);
       logger.printTrace('Relaying $local to the VM Service at $deviceUri');
       return local;
     } on Object catch (e) {
-      logger.printTrace('Could not relay the VM Service through loopback: $e');
+      // Nothing better to offer than the address that answers 403.
+      logger.printWarning(
+        'Could not open a port on this Mac for the connection to the Apple TV, so '
+        'hot reload and DevTools will not work: $e',
+      );
       return deviceUri;
     }
   }
 
-  /// How [_throughLoopback] opens a relay. Replaced in tests.
+  /// How [vmServiceUriForTool] opens a relay. Replaced in tests.
   @visibleForTesting
-  Future<TvosVmServiceForward> Function(String host, int port) vmServiceForwardFactory =
-      (String host, int port) => TvosVmServiceForward.start(deviceHost: host, devicePort: port);
+  Future<TvosVmServiceForward> Function({
+    required String deviceHost,
+    required int devicePort,
+    int hostPort,
+    void Function(Object error)? onUnreachable,
+  })
+  vmServiceForwardFactory = TvosVmServiceForward.start;
 
   Future<void> _closeVmServiceForward() async {
     final TvosVmServiceForward? forward = _vmServiceForward;
@@ -1201,29 +1242,6 @@ class TvosDevice extends Device {
       }
     }
 
-    // Build the Dart VM launch arguments the same way stock iOS does. Core
-    // Devices are debugged through Xcode, so drop the ios-deploy-only flags.
-    final List<String> launchArguments = debuggingOptions.getIOSLaunchArguments(
-      EnvironmentType.physical,
-      null,
-      const <String, Object?>{},
-      interfaceType: DeviceConnectionInterface.wireless,
-    )..removeWhere((String a) => a == '--enable-checked-mode' || a == '--verify-entry-points');
-    // tvOS wireless essentials (same flags our lldb/devicectl launch forces):
-    // - bind the VM on every interface so the Mac can reach it over the LAN.
-    // - drop the VM Service auth token so a bare host:port from mDNS connects
-    //   (without this the connection is rejected: "ended too early").
-    // - enable Dart profiling so DevTools' timeline works.
-    for (final flag in <String>[
-      '--vm-service-host=0.0.0.0',
-      if (!debuggingOptions.disableServiceOriginCheck) '--disable-service-auth-codes',
-      '--enable-dart-profiling',
-    ]) {
-      if (!launchArguments.contains(flag)) {
-        launchArguments.add(flag);
-      }
-    }
-
     final debugProject = XcodeDebugProject(
       scheme: 'Runner',
       xcodeWorkspace: workspace,
@@ -1247,8 +1265,28 @@ class TvosDevice extends Device {
     return xcodeDebug.debugApp(
       project: debugProject,
       deviceId: xcodeDeviceId,
-      launchArguments: launchArguments,
+      launchArguments: xcodeLaunchArguments(debuggingOptions),
     );
+  }
+
+  /// What the app is launched with through Xcode: the arguments stock iOS uses,
+  /// without the ones that are only for ios-deploy (Core Devices are debugged
+  /// through Xcode), and with those the devicectl launch always adds, so that
+  /// the VM Service can be reached over the network and DevTools has a timeline.
+  @visibleForTesting
+  static List<String> xcodeLaunchArguments(DebuggingOptions debuggingOptions) {
+    final List<String> arguments = debuggingOptions.getIOSLaunchArguments(
+      EnvironmentType.physical,
+      null,
+      const <String, Object?>{},
+      interfaceType: DeviceConnectionInterface.wireless,
+    )..removeWhere((String a) => a == '--enable-checked-mode' || a == '--verify-entry-points');
+    for (final flag in <String>['--vm-service-host=0.0.0.0', '--enable-dart-profiling']) {
+      if (!arguments.contains(flag)) {
+        arguments.add(flag);
+      }
+    }
+    return arguments;
   }
 
   /// Resolves the device's hardware UDID (`00008110-…`) from its CoreDevice
