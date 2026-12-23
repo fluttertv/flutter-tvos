@@ -63,7 +63,7 @@ flutter-tvos does not include an emulator manager. Simulators are created and ma
 1. Open Xcode.
 2. Go to **Window > Devices and Simulators**.
 3. Click the **Simulators** tab, then the **+** button.
-4. Choose **tvOS** as the platform, select a device type (e.g. Apple TV 4K), and pick a tvOS runtime (13.0 or later).
+4. Choose **tvOS** as the platform, select a device type (e.g. Apple TV 4K), and pick a tvOS runtime (15.0 or later).
 
 Once created, the simulator will appear in the `flutter-tvos devices` output.
 
@@ -117,7 +117,8 @@ Flutter run key commands.
 r Hot reload.
 R Hot restart.
 h List all available interactive commands.
-d Open Flutter DevTools.
+d Detach (terminate "flutter run" but leave application running).
+c Clear the screen
 q Quit (terminate the application on the device).
 
 A Dart VM Service on Apple TV 4K is available at: http://127.0.0.1:56342/abc123=/

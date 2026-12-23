@@ -32,6 +32,8 @@ The following commands from the [Flutter CLI](https://flutter.dev/docs/reference
 
   The `--debug-url` value must be provided. The VM Service URI is printed to the terminal when an app is launched in debug or profile mode via `flutter-tvos run`. It is also available in the device console logs.
 
+  For an app on a physical Apple TV, `run` prints an address on your Mac that it relays to the TV. Attach to that one, while `run` is active. See [Debugging on a physical Apple TV](debug-app.md#debugging-on-a-physical-apple-tv).
+
 - ### `build tvos`
 
   Build the tvOS app bundle. The output is an `.app` directory suitable for installation on a simulator or a signed `.ipa` for device distribution.
@@ -51,7 +53,7 @@ The following commands from the [Flutter CLI](https://flutter.dev/docs/reference
   flutter-tvos build tvos --release --no-codesign
   ```
 
-  Note: Simulator builds always use debug (JIT) mode. Device builds use AOT compilation (`--release` or `--profile`) and are code-signed, so they need a development team configured — either through `DEVELOPMENT_TEAM`, the Xcode project, or a certificate in your keychain. Pass `--no-codesign` to skip signing entirely when you only need to know that the app compiles and links.
+  Note: Simulator builds always use debug (JIT) mode. Device builds use AOT compilation with `--release` or `--profile`. A `--debug` device build starts only under `flutter-tvos run`, which attaches the debugger it needs. Device builds are code-signed, so they need a development team configured — either through `DEVELOPMENT_TEAM`, the Xcode project, or a certificate in your keychain. Pass `--no-codesign` to skip signing entirely when you only need to know that the app compiles and links.
 
 - ### `clean`
 
@@ -135,6 +137,8 @@ The following commands from the [Flutter CLI](https://flutter.dev/docs/reference
   flutter-tvos run -d <device_id> --profile
   ```
 
+  Debug mode also works on a physical Apple TV. See [Debugging on a physical Apple TV](debug-app.md#debugging-on-a-physical-apple-tv) for what to expect and for `--disable-service-origin-check`.
+
   While running in debug mode, the following key commands are available in the terminal:
 
   | Key | Action |
@@ -142,7 +146,9 @@ The following commands from the [Flutter CLI](https://flutter.dev/docs/reference
   | `r` | Hot reload |
   | `R` | Hot restart |
   | `h` | List all available interactive commands |
-  | `d` | Open Flutter DevTools |
+  | `v` | Open Flutter DevTools |
+  | `d` | Detach (end `flutter-tvos run`, leave the app running) |
+  | `c` | Clear the screen |
   | `q` | Quit (terminate the application on the device) |
 
 - ### `test`

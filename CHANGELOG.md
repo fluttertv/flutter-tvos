@@ -16,8 +16,8 @@ All notable changes to flutter-tvos will be documented here.
   the tvOS focus and the VoiceOver cursor move with it, so Select activates the
   widget that was read out, and a row can be walked past its visible edge. The
   widget that just took focus is announced, not the whole menu around it. For
-  swipes to move Flutter's focus as well, use `TvOSFollowFocusCursor` or
-  `onFocus`; the `flutter_tvos` README says when to use which.
+  swipes to move Flutter's focus as well, use `TvOSFollowFocusCursor` from
+  `flutter_tvos` 1.2.0 or `onFocus`; that package's README says when to use which.
 - While VoiceOver or Switch Control runs, a click near the edge of the clickpad is
   a Select, not an arrow.
 - The engine reports whether a remote key came from a swipe, a click, a press or a
@@ -32,6 +32,8 @@ All notable changes to flutter-tvos will be documented here.
   restart work without a flag, and the service's own checks stay on.
 - The warning that Xcode has not prepared debugger support for the Apple TV also
   names the command that prepares it, for when the Devices window does not start it.
+- The guides cover debugging on a physical Apple TV and name the right keys while
+  an app runs: `v` opens DevTools, `d` detaches.
 
 ## [1.13.2] - 2026-12-10
 

@@ -1,4 +1,4 @@
-## Unreleased
+## 1.2.0
 
 ### Flutter's focus under a screen reader
 
@@ -18,8 +18,6 @@
   merge the child's semantics to reach the right node, which makes a second
   control inside the subtree unreachable with a screen reader on. The README
   leads with the recipe for that reason.
-
-## 1.2.0
 
 ### Where a remote key came from
 

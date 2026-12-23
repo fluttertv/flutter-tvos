@@ -55,6 +55,8 @@ flutter-tvos/
 │   ├── tvos_builder.dart         # Static buildBundle() orchestrator
 │   ├── tvos_device.dart          # tvOS device representation
 │   ├── tvos_device_discovery.dart # Simulator detection via xcrun simctl
+│   ├── tvos_device_support.dart  # Xcode debugger support for a physical Apple TV
+│   ├── tvos_vm_service_forward.dart # Loopback relay to the VM Service on an Apple TV
 │   ├── tvos_doctor.dart          # Doctor validators
 │   ├── tvos_project.dart         # tvOS project directory management
 │   ├── tvos_application_package.dart # .app bundle representation
@@ -118,7 +120,7 @@ What happens when you run `flutter-tvos run -d <device_id>`:
 6. `xcrun simctl launch <device_id> <bundle_id>` launches the app.
 7. `ProtocolDiscovery` scans the log stream for the VM service URI printed by the Flutter runtime.
 8. `LaunchResult.succeeded(vmServiceUri: ...)` is returned to the base `RunCommand`.
-9. The base `RunCommand` creates a `HotRunner`, enabling hot reload (`r`), hot restart (`R`), DevTools (`d`), and quit (`q`).
+9. The base `RunCommand` creates a `HotRunner`, enabling hot reload (`r`), hot restart (`R`), DevTools (`v`), and quit (`q`).
 
 ### Physical Apple TV (debug)
 
@@ -136,8 +138,11 @@ mirrors stock iOS `IOSDevice._startAppOnCoreDevice`:
    `tvos/Runner.xcworkspace` + the `Runner` scheme). The first run prompts to allow controlling
    Xcode (Settings ▸ Privacy & Security ▸ Automation).
 3. The VM Service URI is resolved via **mDNS** (device LAN IP), since wireless device-log
-   discovery is unavailable; then the base `HotRunner` provides hot reload / restart / DevTools
-   exactly as on the simulator.
+   discovery is unavailable.
+4. **The tool connects through a relay.** The VM Service answers 403 to a request addressed to
+   the device's LAN IP. `TvosVmServiceForward` listens on a loopback port and passes the
+   connection on, so the service sees a `Host` it accepts and its own checks stay on.
+5. The base `HotRunner` provides hot reload / restart / DevTools exactly as on the simulator.
 
 ---
 
@@ -242,4 +247,6 @@ test/
 | `tvos_plugin_template_test.dart` | Swift template generation, class name conversion, pubspec patching, podspec |
 | `tvos_code_signing_test.dart` | `.pbxproj` parsing, keychain identity, simulator vs device signing |
 | `tvos_clean_test.dart` | Build artifact identification, missing directory handling |
-| `tvos_physical_device_test.dart` | `devicectl` JSON parsing, physical device properties, log reader |
+| `tvos_physical_device_test.dart` | `devicectl` JSON parsing, physical device properties, log reader, launch flags |
+| `tvos_device_support_test.dart` | Whether Xcode has prepared debugger support, and what to do when not |
+| `tvos_vm_service_forward_test.dart` | The relay to the VM Service on an Apple TV |

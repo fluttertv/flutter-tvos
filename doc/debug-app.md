@@ -45,13 +45,30 @@ While the app is running:
 
 Hot reload injects updated Dart code without losing state. Hot restart restarts the Dart VM and resets state.
 
+## Debugging on a physical Apple TV
+
+Debug mode works on a real Apple TV as well, with hot reload, hot restart and DevTools:
+
+```bash
+flutter-tvos run -d <device_id>
+```
+
+- **Same network.** The Mac and the Apple TV have to be on the same network, and your terminal needs Local Network permission (**System Settings ▸ Privacy & Security ▸ Local Network**).
+- **Starting takes longer** than on a simulator, often more than a minute. Debug mode needs a debugger attached, and the tool attaches it over the network.
+- **After a tvOS update** Xcode has to prepare debugger support for the device first. The tool says so when it is missing, and names the command that prepares it.
+- **Connect to the address on your Mac.** The app's Dart VM Service answers requests sent to the Apple TV's own address with a 403. The tool therefore relays a port on your Mac to the TV and prints that address, `http://127.0.0.1:<port>/`. VS Code and DevTools use it as they do for a simulator. It works until `flutter-tvos run` ends.
+
+Add `--disable-service-origin-check` only when something has to connect to the Apple TV's own address, such as a debugger on another computer. It switches off the service's check of where a request comes from and keeps the token in the address. It cannot be combined with `--disable-service-auth-codes`.
+
+> **Note:** a debug build listens on your local network while it runs. Use a network you trust.
+
 ## Opening DevTools in the Browser
 
 Flutter DevTools provides a suite of performance and inspection tools including the widget inspector, memory profiler, and CPU profiler.
 
 ### From the terminal
 
-While `flutter-tvos run` is active, press `d` in the terminal. The CLI opens DevTools in your default browser automatically.
+While `flutter-tvos run` is active, press `v` in the terminal. The CLI opens DevTools in your default browser automatically.
 
 Alternatively, copy the DevTools URL printed in the terminal output:
 

@@ -44,7 +44,7 @@ The Flutter SDK is bootstrapped automatically into `flutter/` when you first run
 TMPDIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)" flutter/bin/dart test test/
 ```
 
-There are roughly 450 unit tests across the 40 files in `test/general/`. They use Flutter's own test infrastructure (`FakeProcessManager`, `testWithoutContext`, `testUsingContext`) and do not require a connected device or simulator. **The suite is green** — anything failing is yours.
+There are roughly 700 unit tests across the 52 files in `test/general/`. They use Flutter's own test infrastructure (`FakeProcessManager`, `testWithoutContext`, `testUsingContext`) and do not require a connected device or simulator. **The suite is green** — anything failing is yours.
 
 **On macOS, keep the `TMPDIR` prefix.** Without it roughly 58 tests fail, and they fail in a way that looks like real breakage rather than an environment problem. Flutter's test harness installs an FS guard that resolves symlinks when computing the allowed temp root but not on the path it checks; `$TMPDIR` is `/var/folders/…` and `/var` is a symlink to `/private/var`, so the two never compare equal. CI passes the resolved form for this reason. Do not reach for `FLUTTER_TEST_DISABLE_FS_GUARD` instead — see `test/README.md`.
 
@@ -63,10 +63,10 @@ Committing the edit moves `HEAD` and rebuilds the snapshot on its own, so this b
 ## Static Analysis
 
 ```bash
-flutter/bin/dart analyze lib/
+flutter/bin/dart analyze --fatal-infos lib/ test/ bin/
 ```
 
-Fix all warnings and errors before opening a PR. New code should introduce no new analysis issues.
+Fix all warnings, errors and infos before opening a PR. New code should introduce no new analysis issues.
 
 ## Code Style
 
