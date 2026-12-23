@@ -53,14 +53,14 @@ Debug mode works on a real Apple TV as well, with hot reload, hot restart and De
 flutter-tvos run -d <device_id>
 ```
 
-- **Same network.** The Mac and the Apple TV have to be on the same network, and your terminal needs Local Network permission (**System Settings ▸ Privacy & Security ▸ Local Network**).
+- **Same network.** The Mac and the Apple TV have to be on the same network, and your terminal needs Local Network permission (**System Settings ▸ Privacy & Security ▸ Local Network**). When the tool cannot reach the app within 10 seconds it says so, and keeps trying.
 - **Starting takes longer** than on a simulator, often more than a minute. Debug mode needs a debugger attached, and the tool attaches it over the network.
-- **After a tvOS update** Xcode has to prepare debugger support for the device first. The tool says so when it is missing, and names the command that prepares it.
-- **Connect to the address on your Mac.** The app's Dart VM Service answers requests sent to the Apple TV's own address with a 403. The tool therefore relays a port on your Mac to the TV and prints that address, `http://127.0.0.1:<port>/`. VS Code and DevTools use it as they do for a simulator. It works until `flutter-tvos run` ends.
+- **After a tvOS update** Xcode has to prepare debugger support for the device first. The tool says so when it is missing and, from Xcode 16.3 on, names the command that prepares it.
+- **Connect to the address on your Mac.** The app's Dart VM Service answers requests sent to the Apple TV's own address with a 403. The tool therefore relays a port on your Mac to the TV and prints that address, `http://127.0.0.1:<port>/<token>=/`. VS Code and DevTools use it as they do for a simulator. It works until `flutter-tvos run` ends.
 
-Add `--disable-service-origin-check` only when something has to connect to the Apple TV's own address. It switches off the service's check of where a request comes from and keeps the token in the address. It cannot be combined with `--disable-service-auth-codes`. A debugger on another computer needs `--no-dds` as well: without it the service sends the debugger on to an address that only your Mac can open.
+Add `--disable-service-origin-check` only when something has to connect to the Apple TV's own address, such as a debugger on another computer. The tool then prints that address too. The option switches off the service's check of where a request comes from and keeps the token in the address. It cannot be combined with `--disable-service-auth-codes`. A debugger on another computer needs `--no-dds` as well: without it the service sends the debugger on to an address that only your Mac can open.
 
-> **Note:** a debug build listens on your local network while it runs. Use a network you trust.
+> **Note:** a debug or profile build listens on your local network while it runs, and whoever has the token can control the app. Do not share the address, and use `--disable-service-auth-codes` only on a network you trust.
 
 ## Opening DevTools in the Browser
 

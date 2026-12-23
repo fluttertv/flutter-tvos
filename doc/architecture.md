@@ -2,7 +2,7 @@
 
 ## Overview
 
-`flutter-tvos` is a Dart CLI tool that acts as a Flutter tvOS custom embedder. It wraps an unmodified Flutter 3.44.1 SDK and injects tvOS-specific overrides via Flutter's dependency injection system (`runner.run()` with `overrides: <Type, Generator>{}`). It follows the same architectural pattern as flutter-tizen, flutter-elinux, and flutter-webos.
+`flutter-tvos` is a Dart CLI tool that acts as a Flutter tvOS custom embedder. It wraps an unmodified Flutter SDK, pinned in `bin/internal/flutter.version`, and injects tvOS-specific overrides via Flutter's dependency injection system (`runner.run()` with `overrides: <Type, Generator>{}`). It follows the same architectural pattern as flutter-tizen, flutter-elinux, and flutter-webos.
 
 The CLI is designed to feel identical to the standard `flutter` CLI for end users — the same commands (`build`, `run`, `devices`, `doctor`, `clean`) work as expected, with the platform layer swapped out for tvOS.
 
@@ -141,7 +141,10 @@ mirrors stock iOS `IOSDevice._startAppOnCoreDevice`:
    discovery is unavailable.
 4. **The tool connects through a relay.** The VM Service answers 403 to a request addressed to
    the device's LAN IP. `TvosVmServiceForward` listens on a loopback port and passes the
-   connection on, so the service sees a `Host` it accepts and its own checks stay on.
+   connection on, so the service sees a `Host` it accepts and its own checks stay on. So does
+   the token in its address, which is what keeps other programs on the network out. With
+   `--disable-service-origin-check` there is nothing to relay: the service then accepts its
+   own address, and the tool connects to that.
 5. The base `HotRunner` provides hot reload / restart / DevTools exactly as on the simulator.
 
 ---
@@ -202,7 +205,7 @@ FFI plugins are not added to the plugin registrant — they are linked and loade
 
 ## Implementation Notes
 
-- **Private fields in base classes** — `CachedArtifacts`, `FlutterBuildSystem`, and related Flutter 3.44.1 classes use private fields (`_fileSystem`, `_platform`). Subclasses must pass all named parameters directly to the `super()` constructor.
+- **Private fields in base classes** — `CachedArtifacts`, `FlutterBuildSystem`, and related `flutter_tools` classes use private fields (`_fileSystem`, `_platform`). Subclasses must pass all named parameters directly to the `super()` constructor.
 - **`BuildMode` has no `.isDebug` getter** — compare explicitly: `buildMode == BuildMode.debug`.
 - **`Generator` typedef** — imported from `package:flutter_tools/src/context_runner.dart`; this import is required in `executable.dart`.
 - **Simulator builds require debug mode** — release and profile builds need `gen_snapshot` for AOT compilation, which targets a physical device.
@@ -250,3 +253,4 @@ test/
 | `tvos_physical_device_test.dart` | `devicectl` JSON parsing, physical device properties, log reader, launch flags |
 | `tvos_device_support_test.dart` | Whether Xcode has prepared debugger support, and what to do when not |
 | `tvos_vm_service_forward_test.dart` | The relay to the VM Service on an Apple TV |
+| `tvos_changelog_test.dart` | The newest changelog section names the pinned engine and Flutter commit |
