@@ -2,12 +2,26 @@
 
 All notable changes to flutter-tvos will be documented here.
 
-## [Unreleased]
+## [1.14.0] - 2026-12-23
 
 ### Added
 
 - Forward `--disable-service-origin-check` when launching on a physical Apple TV
   so the debugger can connect over the network while VM service token authentication stays enabled.
+
+### Changed
+
+- **Upgraded to Flutter 3.50.4** (`fd84ba6db81a704a5cc59ea539c3ecc244c930b3`).
+- **VoiceOver and Flutter's focus stay together.** When Flutter's focus moves,
+  the tvOS focus and the VoiceOver cursor move with it, so Select activates the
+  widget that was read out, and a row can be walked past its visible edge. The
+  widget that just took focus is announced, not the whole menu around it. For
+  swipes to move Flutter's focus as well, use `TvOSFollowFocusCursor` or
+  `onFocus`; the `flutter_tvos` README says when to use which.
+- While VoiceOver or Switch Control runs, a click near the edge of the clickpad is
+  a Select, not an arrow.
+- The engine reports whether a remote key came from a swipe, a click, a press or a
+  media button, for `TvRemoteController.sourceOf` in `flutter_tvos` 1.2.0.
 
 ### Fixed
 
