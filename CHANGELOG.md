@@ -2,6 +2,13 @@
 
 All notable changes to flutter-tvos will be documented here.
 
+## [Unreleased]
+
+### Added
+
+- Forward `--disable-service-origin-check` when launching on a physical Apple TV
+  so the debugger can connect over the network while VM service token authentication stays enabled.
+
 ## [1.13.2] - 2026-12-10
 
 ### Changed
