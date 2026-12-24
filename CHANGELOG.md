@@ -16,7 +16,7 @@ All notable changes to flutter-tvos will be documented here.
 
 - **Upgraded to Flutter 3.50.4** (`fd84ba6db81a704a5cc59ea539c3ecc244c930b3`).
   Engine artifacts rebuilt from the ported patch set and published as
-  [`engine-7a904a4ec96359e054640263ed226dae1ad46ab5`](https://github.com/fluttertv/engine-artifacts/releases/tag/engine-7a904a4ec96359e054640263ed226dae1ad46ab5).
+  [`engine-07ea099c246ec3f02036515c58984de4266a3c3d`](https://github.com/fluttertv/engine-artifacts/releases/tag/engine-07ea099c246ec3f02036515c58984de4266a3c3d).
 - **The Dart VM Service on a physical Apple TV asks for its token again.** The
   tool used to switch the token off, and the service of a debug or profile build
   listens on the local network, so anyone on it could take control of the app. The
