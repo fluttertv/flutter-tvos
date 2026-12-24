@@ -7,6 +7,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter_tools/src/base/logger.dart';
+import 'package:flutter_tools/src/device_port_forwarder.dart';
 import 'package:flutter_tvos/tvos_vm_service_forward.dart';
 
 import '../src/common.dart';
@@ -38,7 +40,7 @@ void main() {
     });
 
     test('has only host and port rewritten', () {
-      final Uri local = forward.rewrite(Uri.parse('http://192.168.0.19:53135/aBcD=/'));
+      final Uri local = forward.rewrite(Uri.parse('http://192.168.1.50:53135/aBcD=/'));
       expect(local.host, '127.0.0.1');
       expect(local.port, forward.port);
       expect(local.port, isNot(device.port));
@@ -49,7 +51,7 @@ void main() {
     test('is relayed and arrives with a loopback Host', () async {
       final client = HttpClient();
       final HttpClientRequest request = await client.getUrl(
-        forward.rewrite(Uri.parse('http://192.168.0.19:1/token/getVersion')),
+        forward.rewrite(Uri.parse('http://192.168.1.50:1/token/getVersion')),
       );
       final HttpClientResponse response = await request.close();
       expect(await utf8.decodeStream(response), 'ok /token/getVersion');
@@ -373,5 +375,117 @@ void main() {
     );
     addTearDown(forward.close);
     expect(forward.port, port);
+  });
+
+  group('TvosDevicePortForwarder', () {
+    late BufferLogger logger;
+    late TvosDevicePortForwarder forwarder;
+
+    setUp(() {
+      logger = BufferLogger.test();
+      forwarder = TvosDevicePortForwarder(logger);
+      addTearDown(forwarder.dispose);
+    });
+
+    /// What a server on "the Apple TV" that greets with [greeting] is asked by.
+    Future<ServerSocket> serve(String greeting) async {
+      final ServerSocket device = await ServerSocket.bind(loopback, 0);
+      addTearDown(device.close);
+      device.listen(
+        (Socket client) => client
+          ..write(greeting)
+          ..close(),
+      );
+      return device;
+    }
+
+    Future<String> greetingAt(int port) async {
+      final Socket client = await Socket.connect(loopback, port);
+      return utf8.decodeStream(client);
+    }
+
+    Future<bool> isOpen(int port) async {
+      try {
+        (await Socket.connect(loopback, port)).destroy();
+        return true;
+      } on SocketException {
+        return false;
+      }
+    }
+
+    test('needs to have been told where the Apple TV is', () async {
+      expect(forwarder.forwardedPorts, isEmpty);
+      await expectLater(
+        forwarder.forward(1234),
+        throwsToolExit(message: 'the address of the Apple TV is only known once'),
+      );
+    });
+
+    test('forwards any port of the Apple TV once it knows', () async {
+      final ServerSocket service = await serve('service');
+      final ServerSocket other = await serve('other');
+
+      final Uri local = await forwarder.forwardUri(
+        Uri.parse('http://$loopback:${service.port}/aBcD=/'),
+      );
+      expect(local.path, '/aBcD=/');
+      expect(await greetingAt(local.port), 'service');
+
+      final int port = await forwarder.forward(other.port);
+      expect(await greetingAt(port), 'other');
+
+      expect(
+        <(int, int)>[
+          for (final ForwardedPort forwarded in forwarder.forwardedPorts)
+            (forwarded.hostPort, forwarded.devicePort),
+        ],
+        <(int, int)>[(local.port, service.port), (port, other.port)],
+      );
+    });
+
+    test('stops one port, or all', () async {
+      final ServerSocket service = await serve('service');
+      final Uri first = await forwarder.forwardUri(Uri.parse('http://$loopback:${service.port}/'));
+      final int second = await forwarder.forward(service.port);
+      final int third = await forwarder.forward(service.port);
+
+      await forwarder.unforward(ForwardedPort(second, service.port));
+      expect(await isOpen(second), isFalse);
+      expect(await isOpen(first.port), isTrue);
+      expect(forwarder.forwardedPorts, hasLength(2));
+      // Not one of its own.
+      await forwarder.unforward(ForwardedPort(second, service.port));
+      expect(forwarder.forwardedPorts, hasLength(2));
+
+      await forwarder.dispose();
+      expect(await isOpen(first.port), isFalse);
+      expect(await isOpen(third), isFalse);
+      expect(forwarder.forwardedPorts, isEmpty);
+    });
+
+    test('takes another port when the one that is asked for is in use', () async {
+      final ServerSocket service = await serve('service');
+      final ServerSocket taken = await serve('taken');
+      await forwarder.forwardUri(Uri.parse('http://$loopback:${service.port}/'));
+
+      final int port = await forwarder.forward(service.port, hostPort: taken.port);
+      expect(port, isNot(taken.port));
+      expect(await greetingAt(port), 'service');
+      expect(logger.warningText, contains('Port ${taken.port} on this Mac cannot be used'));
+    });
+
+    test('names the address that does not answer', () async {
+      final ServerSocket gone = await ServerSocket.bind(loopback, 0);
+      final int port = gone.port;
+      await gone.close();
+
+      final Uri local = await forwarder.forwardUri(Uri.parse('http://$loopback:$port/aBcD=/'));
+      final Socket client = await Socket.connect(loopback, local.port);
+      await ended(client);
+      expect(logger.warningText, contains('does not answer at $loopback:$port'));
+      // A real refusal, as macOS words it.
+      expect(logger.warningText, contains('Nothing listens there'));
+      expect(logger.warningText, isNot(contains('aBcD')));
+    });
   });
 }

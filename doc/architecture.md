@@ -141,10 +141,15 @@ mirrors stock iOS `IOSDevice._startAppOnCoreDevice`:
    discovery is unavailable.
 4. **The tool connects through a relay.** The VM Service answers 403 to a request addressed to
    the device's LAN IP. `TvosVmServiceForward` listens on a loopback port and passes the
-   connection on, so the service sees a `Host` it accepts and its own checks stay on. So does
-   the token in its address, which is what keeps other programs on the network out. With
-   `--disable-service-origin-check` there is nothing to relay: the service then accepts its
-   own address, and the tool connects to that.
+   connection on, so the service sees a `Host` it accepts and its own checks stay on, and so
+   does the token in its address. That stops web pages and programs that only try ports. It
+   does not stop one that asks Bonjour, where the app announces the token; `attach` gets it
+   from there as well. With `--disable-service-origin-check` there is nothing to relay: the
+   service then accepts its own address, and the tool connects to that. The relays belong to
+   the device's `DevicePortForwarder` (`TvosDevicePortForwarder`), which closes them with the
+   device. `flutter-tvos attach` goes the same way:
+   `TvosDevice.getVMServiceDiscoveryForAttach` finds the app over mDNS, and
+   `TvosAttachCommand` relays an address given with `--debug-url`.
 5. The base `HotRunner` provides hot reload / restart / DevTools exactly as on the simulator.
 
 ---

@@ -30,9 +30,15 @@ The following commands from the [Flutter CLI](https://flutter.dev/docs/reference
   flutter-tvos attach --debug-url http://127.0.0.1:56342/abc123=/
   ```
 
-  The `--debug-url` value must be provided. The VM Service URI is printed to the terminal when an app is launched in debug or profile mode via `flutter-tvos run`. It is also available in the device console logs.
+  `flutter-tvos run` prints the VM Service URI to the terminal when it starts an app in debug or profile mode. It is also in the device console logs. For an app on a simulator, `--debug-url` has to be given.
 
-  For an app on a physical Apple TV, `run` prints an address on your Mac that it relays to the TV. Attach to that one, while `run` is active. See [Debugging on a physical Apple TV](debug-app.md#debugging-on-a-physical-apple-tv).
+  For an app on a physical Apple TV it can be left out: the tool then looks for a running app on the network. When it finds more than one, it lists the `--app-id` and `--device-vmservice-port` of each; add those of yours to `flutter-tvos attach`.
+
+  ```sh
+  flutter-tvos attach -d <device_id>
+  ```
+
+  The app has to listen on the network. One that `flutter-tvos run` started does; for one you start yourself, see [Debugging on a physical Apple TV](debug-app.md#debugging-on-a-physical-apple-tv).
 
 - ### `build tvos`
 

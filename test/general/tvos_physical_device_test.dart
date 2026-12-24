@@ -3,7 +3,7 @@
 // found in the LICENSE file.
 
 import 'dart:async';
-import 'dart:io' show InternetAddress, ServerSocket, Socket, SocketException;
+import 'dart:io' show InternetAddress, OSError, ServerSocket, Socket, SocketException;
 
 import 'package:file/file.dart';
 import 'package:file/memory.dart';
@@ -11,11 +11,15 @@ import 'package:flutter_tools/src/base/logger.dart';
 import 'package:flutter_tools/src/base/version.dart';
 import 'package:flutter_tools/src/build_info.dart';
 import 'package:flutter_tools/src/device.dart';
+import 'package:flutter_tools/src/device_port_forwarder.dart';
+import 'package:flutter_tools/src/device_vm_service_discovery_for_attach.dart';
 import 'package:flutter_tools/src/ios/xcodeproj.dart';
 import 'package:flutter_tools/src/macos/xcode.dart';
+import 'package:flutter_tools/src/mdns_discovery.dart';
 import 'package:flutter_tvos/tvos_device.dart';
 import 'package:flutter_tvos/tvos_emulator.dart';
 import 'package:flutter_tvos/tvos_vm_service_forward.dart';
+import 'package:test/fake.dart';
 
 import '../src/common.dart';
 import '../src/context.dart';
@@ -576,13 +580,15 @@ void main() {
   });
 
   group('TvosDevice.vmServiceUriForTool', () {
-    final Uri deviceUri = Uri.parse('http://192.168.0.19:53135/aBcD=/');
+    final Uri deviceUri = Uri.parse('http://192.168.1.50:53135/aBcD=/');
     late BufferLogger logger;
     late TvosDevice device;
+    late TvosDevicePortForwarder forwarder;
 
     setUp(() {
       logger = BufferLogger.test();
       device = TvosDevice('physical-atv-id', name: 'Apple TV', logger: logger, isSimulator: false);
+      forwarder = device.portForwarder as TvosDevicePortForwarder;
     });
 
     Future<Uri> uriFor({int? hostPort, bool disableServiceOriginCheck = false}) async {
@@ -637,7 +643,7 @@ void main() {
 
     testWithoutContext('says so when the Apple TV does not answer', () async {
       void Function(Object error)? unreachable;
-      device.vmServiceForwardFactory =
+      forwarder.openRelay =
           ({
             required String deviceHost,
             required int devicePort,
@@ -652,16 +658,37 @@ void main() {
       expect(logger.warningText, isEmpty);
 
       unreachable!(const SocketException('timed out'));
-      expect(logger.warningText, contains('does not answer at 192.168.0.19:53135'));
+      expect(logger.warningText, contains('does not answer at 192.168.1.50:53135'));
       expect(logger.warningText, contains('Local Network permission'));
       // The token stays out of it.
       expect(logger.warningText, isNot(contains('aBcD')));
     });
 
+    testWithoutContext('says what a refused connection means', () async {
+      void Function(Object error)? unreachable;
+      forwarder.openRelay =
+          ({
+            required String deviceHost,
+            required int devicePort,
+            int hostPort = 0,
+            void Function(Object error)? onUnreachable,
+          }) {
+            unreachable = onUnreachable;
+            return TvosVmServiceForward.start(deviceHost: deviceHost, devicePort: devicePort);
+          };
+      await uriFor();
+      unreachable!(
+        const SocketException('Connection refused', osError: OSError('Connection refused', 61)),
+      );
+      expect(logger.warningText, contains('--vm-service-host=0.0.0.0'));
+      // The Apple TV did answer, so its network is not what is wrong.
+      expect(logger.warningText, isNot(contains('Local Network permission')));
+    });
+
     testWithoutContext(
       'is the address on the network, and shown, without the origin check',
       () async {
-        device.vmServiceForwardFactory =
+        forwarder.openRelay =
             ({
               required String deviceHost,
               required int devicePort,
@@ -674,7 +701,7 @@ void main() {
     );
 
     testWithoutContext('falls back to the address on the network when no port opens', () async {
-      device.vmServiceForwardFactory =
+      forwarder.openRelay =
           ({
             required String deviceHost,
             required int devicePort,
@@ -684,6 +711,88 @@ void main() {
       expect(await uriFor(), deviceUri);
       expect(logger.warningText, contains('no sockets left'));
     });
+  });
+
+  group('TvosDevice.portForwarder', () {
+    testWithoutContext('has nothing to do for a simulator', () async {
+      final device = TvosDevice(
+        'sim-uuid',
+        name: 'Apple TV',
+        logger: BufferLogger.test(),
+        isSimulator: true,
+      );
+      expect(device.portForwarder, isA<NoOpDevicePortForwarder>());
+      await device.dispose();
+    });
+
+    testWithoutContext('closes its ports with the device', () async {
+      final device = TvosDevice(
+        'physical-atv-id',
+        name: 'Apple TV',
+        logger: BufferLogger.test(),
+        isSimulator: false,
+      );
+      await device.relayVmService(Uri.parse('http://192.168.1.50:53135/aBcD=/'));
+      expect(device.portForwarder.forwardedPorts, hasLength(1));
+      await device.dispose();
+      expect(device.portForwarder.forwardedPorts, isEmpty);
+    });
+  });
+
+  group('TvosDevice.getVMServiceDiscoveryForAttach', () {
+    late BufferLogger logger;
+    late _FakeMDns mdns;
+
+    setUp(() {
+      logger = BufferLogger.test();
+      mdns = _FakeMDns();
+    });
+
+    TvosDevice deviceWith({required bool isSimulator}) =>
+        TvosDevice('atv-id', name: 'Apple TV', logger: logger, isSimulator: isSimulator);
+
+    testUsingContext('finds the app on an Apple TV and leads to it through this Mac', () async {
+      final TvosDevice device = deviceWith(isSimulator: false);
+      addTearDown(device.dispose);
+      final Uri uri = await device
+          .getVMServiceDiscoveryForAttach(
+            appId: 'com.example.app',
+            filterDevicePort: 53135,
+            ipv6: false,
+            logger: logger,
+          )
+          .firstValidUri();
+
+      expect(mdns.asked, (
+        applicationId: 'com.example.app',
+        deviceVmservicePort: 53135,
+        useDeviceIPAsHost: true,
+      ));
+      expect(uri.host, '127.0.0.1');
+      expect(uri.path, '/aBcD=/');
+      final ForwardedPort forwarded = device.portForwarder.forwardedPorts.single;
+      expect((forwarded.hostPort, forwarded.devicePort), (uri.port, 53135));
+    }, overrides: <Type, Generator>{MDnsVmServiceDiscovery: () => mdns});
+
+    testUsingContext('uses the port on this Mac that is asked for', () async {
+      final ServerSocket free = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final int port = free.port;
+      await free.close();
+
+      final TvosDevice device = deviceWith(isSimulator: false);
+      addTearDown(device.dispose);
+      final Uri uri = await device
+          .getVMServiceDiscoveryForAttach(expectedHostPort: port, ipv6: false, logger: logger)
+          .firstValidUri();
+      expect(uri.port, port);
+    }, overrides: <Type, Generator>{MDnsVmServiceDiscovery: () => mdns});
+
+    testUsingContext('reads the log of a simulator, as before', () {
+      expect(
+        deviceWith(isSimulator: true).getVMServiceDiscoveryForAttach(ipv6: false, logger: logger),
+        isA<LogScanningVMServiceDiscoveryForAttach>(),
+      );
+    }, overrides: <Type, Generator>{MDnsVmServiceDiscovery: () => mdns});
   });
 
   group('the command that prepares debugger support', () {
@@ -754,4 +863,28 @@ void main() {
       expect(TvosDevice.parseDeviceUdid(''), isNull);
     });
   });
+}
+
+/// Finds one app, on an Apple TV at 192.168.1.50.
+class _FakeMDns extends Fake implements MDnsVmServiceDiscovery {
+  ({String? applicationId, int? deviceVmservicePort, bool useDeviceIPAsHost})? asked;
+
+  @override
+  Future<Uri?> getVMServiceUriForAttach(
+    String? applicationId,
+    Device device, {
+    int? deviceVmservicePort,
+    int? hostVmservicePort,
+    bool throwOnError = true,
+    Duration timeout = const Duration(minutes: 10),
+    bool useDeviceIPAsHost = false,
+    bool usesIpv6 = false,
+  }) async {
+    asked = (
+      applicationId: applicationId,
+      deviceVmservicePort: deviceVmservicePort,
+      useDeviceIPAsHost: useDeviceIPAsHost,
+    );
+    return Uri.parse('http://192.168.1.50:53135/aBcD=/');
+  }
 }

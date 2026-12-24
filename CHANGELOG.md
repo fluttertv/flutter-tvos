@@ -45,6 +45,11 @@ All notable changes to flutter-tvos will be documented here.
   restart work without a flag, and the service's own checks stay on. When the
   Apple TV cannot be reached, the tool says so instead of only trying again
   ([#118](https://github.com/fluttertv/flutter-tvos/pull/118)).
+- **`flutter-tvos attach` reaches an app on a physical Apple TV.** It got the same
+  403 when it was given the app's address on the network, and never found the app
+  when it was given none. It now looks for the app on the network, and connects
+  through a relayed port as `run` does
+  ([#118](https://github.com/fluttertv/flutter-tvos/pull/118)).
 - The warnings about debugger support for the Apple TV also name the command that
   prepares it (Xcode 16.3 and later), for when the Devices window does not start it.
 - The guides cover debugging on a physical Apple TV and name the right keys while

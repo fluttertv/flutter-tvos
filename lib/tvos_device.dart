@@ -4,7 +4,7 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show InternetAddress, Process, SocketException;
+import 'dart:io' show InternetAddress, Process;
 
 import 'package:file/file.dart';
 import 'package:flutter_tools/src/application_package.dart';
@@ -15,6 +15,7 @@ import 'package:flutter_tools/src/base/version.dart';
 import 'package:flutter_tools/src/build_info.dart';
 import 'package:flutter_tools/src/device.dart';
 import 'package:flutter_tools/src/device_port_forwarder.dart';
+import 'package:flutter_tools/src/device_vm_service_discovery_for_attach.dart';
 import 'package:flutter_tools/src/globals.dart' as globals;
 import 'package:flutter_tools/src/ios/lldb.dart';
 import 'package:flutter_tools/src/ios/xcode_debug.dart';
@@ -111,8 +112,8 @@ class TvosPhysicalDeviceLogReader implements DeviceLogReader {
       //   (default is loopback only, unreachable from the Mac).
       // - enable-dart-profiling so DevTools timeline is populated.
       // The service's two protections stay on unless the user switches one off.
-      // Listening on every interface, the token in its address is what keeps
-      // others on the network from attaching to the app.
+      // They do not make every network a safe one: the app announces the token
+      // over Bonjour.
       '--enable-dart-profiling',
       if (disableServiceAuthCodes) '--disable-service-auth-codes',
       if (disableServiceOriginCheck) '--disable-service-origin-check',
@@ -1087,50 +1088,32 @@ class TvosDevice extends Device {
     return LaunchResult.succeeded();
   }
 
-  /// The relay to the VM Service of the app on the device, while there is one.
-  TvosVmServiceForward? _vmServiceForward;
-
-  /// Where the tool finds the VM Service that is at [deviceUri], an address of
-  /// the Apple TV itself.
+  /// Where `run` finds the VM Service that is at [deviceUri], an address of the
+  /// Apple TV itself.
   ///
-  /// The service refuses requests addressed to the device, so this is a loopback
-  /// port that relays to it; see [TvosVmServiceForward]. With
-  /// `--disable-service-origin-check` it accepts them, and somebody on the
-  /// network is meant to use that address, so it is printed and used as it is.
+  /// That is a port on this Mac; see [relayVmService]. With
+  /// `--disable-service-origin-check` the service accepts requests sent to its
+  /// own address, and somebody on the network is meant to use that address, so
+  /// it is printed and used as it is.
   @visibleForTesting
   Future<Uri> vmServiceUriForTool(Uri deviceUri, DebuggingOptions debuggingOptions) async {
-    await _closeVmServiceForward();
     if (debuggingOptions.disableServiceOriginCheck) {
+      await portForwarder.dispose();
       logger.printStatus('The Dart VM Service on the Apple TV is available at: $deviceUri');
       return deviceUri;
     }
+    return relayVmService(deviceUri, hostPort: debuggingOptions.hostVmServicePort);
+  }
 
-    Future<TvosVmServiceForward> relayOn(int hostPort) => vmServiceForwardFactory(
-      deviceHost: deviceUri.host,
-      devicePort: deviceUri.port,
-      hostPort: hostPort,
-      onUnreachable: (Object error) => logger.printWarning(
-        'The app on the Apple TV does not answer at ${deviceUri.authority}: $error\n'
-        'Still trying. Check that the Apple TV is awake and on the same network as '
-        'this Mac, and that your terminal has Local Network permission (System '
-        'Settings ▸ Privacy & Security ▸ Local Network).',
-      ),
-    );
-
+  /// Relays a port on this Mac to the VM Service at [deviceUri], an address of
+  /// the Apple TV itself, and returns the address to use instead.
+  ///
+  /// The service refuses requests addressed to the device; see
+  /// [TvosVmServiceForward]. Ports that an earlier app left open are closed.
+  Future<Uri> relayVmService(Uri deviceUri, {int? hostPort}) async {
+    await _portForwarder.dispose();
     try {
-      final int hostPort = debuggingOptions.hostVmServicePort ?? 0;
-      TvosVmServiceForward forward;
-      try {
-        forward = await relayOn(hostPort);
-      } on SocketException catch (e) {
-        if (hostPort == 0) {
-          rethrow;
-        }
-        logger.printWarning('Port $hostPort on this Mac cannot be used, taking another one: $e');
-        forward = await relayOn(0);
-      }
-      _vmServiceForward = forward;
-      final Uri local = forward.rewrite(deviceUri);
+      final Uri local = await _portForwarder.forwardUri(deviceUri, hostPort: hostPort);
       logger.printTrace('Relaying $local to the VM Service at $deviceUri');
       return local;
     } on Object catch (e) {
@@ -1143,28 +1126,12 @@ class TvosDevice extends Device {
     }
   }
 
-  /// How [vmServiceUriForTool] opens a relay. Replaced in tests.
-  @visibleForTesting
-  Future<TvosVmServiceForward> Function({
-    required String deviceHost,
-    required int devicePort,
-    int hostPort,
-    void Function(Object error)? onUnreachable,
-  })
-  vmServiceForwardFactory = TvosVmServiceForward.start;
-
-  Future<void> _closeVmServiceForward() async {
-    final TvosVmServiceForward? forward = _vmServiceForward;
-    _vmServiceForward = null;
-    await forward?.close();
-  }
-
   /// Tears down the in-flight devicectl `--console` launch and lldb session so
   /// the Xcode debugger can take the device over cleanly. Killing the
   /// `--console` launch process (held by the log reader) terminates the
   /// `--start-stopped` app instance on the device.
   Future<void> _teardownDeviceLaunch() async {
-    unawaited(_closeVmServiceForward());
+    unawaited(portForwarder.dispose());
     _lldb?.exit();
     _lldb = null;
     unawaited(_lldbLogForwarder?.exit());
@@ -1870,8 +1837,49 @@ class TvosDevice extends Device {
     return _logReader ??= TvosPhysicalDeviceLogReader(name);
   }
 
+  late final _portForwarder = TvosDevicePortForwarder(logger);
+
+  /// A simulator listens on the Mac's own ports, so there is nothing to forward.
   @override
-  final DevicePortForwarder portForwarder = const NoOpDevicePortForwarder();
+  DevicePortForwarder get portForwarder =>
+      isSimulator ? const NoOpDevicePortForwarder() : _portForwarder;
+
+  /// How `attach` finds the app when it is not told where it is.
+  ///
+  /// The log of an app that already runs on an Apple TV is out of reach, so the
+  /// app is found by what its Dart VM announces over Bonjour, as for an iPhone
+  /// without a cable.
+  @override
+  VMServiceDiscoveryForAttach getVMServiceDiscoveryForAttach({
+    String? appId,
+    String? fuchsiaModule,
+    int? filterDevicePort,
+    int? expectedHostPort,
+    required bool ipv6,
+    required Logger logger,
+  }) {
+    if (isSimulator) {
+      return super.getVMServiceDiscoveryForAttach(
+        appId: appId,
+        fuchsiaModule: fuchsiaModule,
+        filterDevicePort: filterDevicePort,
+        expectedHostPort: expectedHostPort,
+        ipv6: ipv6,
+        logger: logger,
+      );
+    }
+    return _RelayedVMServiceDiscovery(
+      MdnsVMServiceDiscoveryForAttach(
+        device: this,
+        appId: appId,
+        deviceVmservicePort: filterDevicePort,
+        useDeviceIPAsHost: true,
+        // `--ipv6` is about this Mac's own address. The app listens on 0.0.0.0.
+        usesIpv6: false,
+      ),
+      (Uri deviceUri) => relayVmService(deviceUri, hostPort: expectedHostPort),
+    );
+  }
 
   @override
   bool get supportsScreenshot => false;
@@ -1884,7 +1892,7 @@ class TvosDevice extends Device {
   @override
   Future<void> dispose() async {
     _logReader?.dispose();
-    unawaited(_closeVmServiceForward());
+    unawaited(portForwarder.dispose());
     // dispose() runs on abnormal teardown, `flutter-tvos attach` exit, and
     // hot-restart — paths where stopApp() may not fire. If the Xcode debugger
     // fallback was active, exit it here too so the osascript automation process
@@ -1892,4 +1900,15 @@ class TvosDevice extends Device {
     unawaited(_xcodeDebug?.exit());
     _xcodeDebug = null;
   }
+}
+
+/// The VM Services that [_onDevice] finds, at addresses on this Mac.
+class _RelayedVMServiceDiscovery extends VMServiceDiscoveryForAttach {
+  _RelayedVMServiceDiscovery(this._onDevice, this._relay);
+
+  final VMServiceDiscoveryForAttach _onDevice;
+  final Future<Uri> Function(Uri deviceUri) _relay;
+
+  @override
+  Stream<Uri> get uris => _onDevice.uris.asyncMap(_relay);
 }

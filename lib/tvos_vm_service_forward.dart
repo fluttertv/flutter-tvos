@@ -5,6 +5,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_tools/src/base/common.dart';
+import 'package:flutter_tools/src/base/logger.dart';
+import 'package:flutter_tools/src/device_port_forwarder.dart';
 import 'package:meta/meta.dart';
 
 /// Relays a loopback port on this Mac to the Dart VM Service on an Apple TV.
@@ -18,12 +21,13 @@ import 'package:meta/meta.dart';
 /// alternative, `--disable-service-origin-check`, turns both off and would let
 /// a web page open in any browser on the network drive a debug build.
 ///
-/// Those checks stop a browser, not a program that writes its own `Host`. What
-/// keeps other programs on the network out is the token in the service's path,
-/// which [rewrite] leaves as it is.
+/// Those checks stop a browser, not a program that writes its own `Host`. That
+/// one needs the token in the service's path, which [rewrite] leaves as it is.
+/// The app announces it over Bonjour, so whoever looks for it there has it.
 ///
 /// An Apple TV has no USB data port, so there is no device-side forwarder to
-/// use, as there is for a cabled iPhone.
+/// use, as there is for a cabled iPhone. [TvosDevicePortForwarder] opens these
+/// for `flutter_tools`.
 class TvosVmServiceForward {
   TvosVmServiceForward._(this._server, this.deviceHost, this.devicePort, this._onUnreachable);
 
@@ -160,5 +164,119 @@ class TvosVmServiceForward {
       socket.destroy();
     }
     _sockets.clear();
+  }
+}
+
+/// Forwards ports of this Mac to an Apple TV, each with a [TvosVmServiceForward].
+///
+/// `flutter_tools` asks a device for a forwarded port by the device's port
+/// alone, which is all a cabled iPhone needs. An Apple TV is on the network, so
+/// its address has to be known as well. It comes with the first [forwardUri],
+/// from whatever found the app: `run`, `attach`, or the address given to
+/// `attach --debug-url`.
+class TvosDevicePortForwarder implements DevicePortForwarder {
+  TvosDevicePortForwarder(this._logger);
+
+  final Logger _logger;
+  final List<TvosVmServiceForward> _relays = <TvosVmServiceForward>[];
+  String? _deviceHost;
+
+  /// How a relay is opened. Replaced in tests.
+  @visibleForTesting
+  Future<TvosVmServiceForward> Function({
+    required String deviceHost,
+    required int devicePort,
+    int hostPort,
+    void Function(Object error)? onUnreachable,
+  })
+  openRelay = TvosVmServiceForward.start;
+
+  @override
+  List<ForwardedPort> get forwardedPorts => <ForwardedPort>[
+    for (final TvosVmServiceForward relay in _relays) ForwardedPort(relay.port, relay.devicePort),
+  ];
+
+  /// Forwards to [deviceUri], an address of the Apple TV, and returns the
+  /// address on this Mac that leads there. [hostPort] is as for [forward].
+  Future<Uri> forwardUri(Uri deviceUri, {int? hostPort}) async {
+    _deviceHost = deviceUri.host;
+    final TvosVmServiceForward relay = await _relay(deviceUri.host, deviceUri.port, hostPort);
+    return relay.rewrite(deviceUri);
+  }
+
+  /// Forwards [hostPort] to [devicePort], or another port of this Mac when that
+  /// one is taken. The returned port is the one in use.
+  @override
+  Future<int> forward(int devicePort, {int? hostPort}) async {
+    final String? deviceHost = _deviceHost;
+    if (deviceHost == null) {
+      throwToolExit(
+        'Cannot forward port $devicePort: the address of the Apple TV is only known once '
+        'an app on it was started or attached to.',
+      );
+    }
+    return (await _relay(deviceHost, devicePort, hostPort)).port;
+  }
+
+  Future<TvosVmServiceForward> _relay(String deviceHost, int devicePort, int? hostPort) async {
+    final String address = Uri(host: deviceHost, port: devicePort).authority;
+    Future<TvosVmServiceForward> relayOn(int port) => openRelay(
+      deviceHost: deviceHost,
+      devicePort: devicePort,
+      hostPort: port,
+      onUnreachable: (Object error) => _logger.printWarning(
+        'The app on the Apple TV does not answer at $address: $error\n'
+        'Still trying. ${_isRefusal(error) ? _refusalHint : _silenceHint}',
+      ),
+    );
+
+    TvosVmServiceForward relay;
+    try {
+      relay = await relayOn(hostPort ?? 0);
+    } on SocketException catch (e) {
+      if (hostPort == null || hostPort == 0) {
+        rethrow;
+      }
+      _logger.printWarning('Port $hostPort on this Mac cannot be used, taking another one: $e');
+      relay = await relayOn(0);
+    }
+    _relays.add(relay);
+    return relay;
+  }
+
+  static const _silenceHint =
+      'Check that the Apple TV is awake and on the same network as this Mac, and '
+      'that your terminal has Local Network permission (System Settings ▸ Privacy '
+      '& Security ▸ Local Network).';
+
+  /// The Apple TV is there, so what [_silenceHint] says would lead nowhere.
+  static const _refusalHint =
+      'Nothing listens there: the app has ended, or it was started without '
+      '`flutter-tvos run` and only listens on the Apple TV itself. In that case '
+      'start it with --vm-service-host=0.0.0.0.';
+
+  static bool _isRefusal(Object error) =>
+      error is SocketException && error.osError?.errorCode == _econnrefused;
+
+  /// `ECONNREFUSED` on macOS.
+  static const _econnrefused = 61;
+
+  @override
+  Future<void> unforward(ForwardedPort forwardedPort) async {
+    final int index = _relays.indexWhere(
+      (TvosVmServiceForward relay) => relay.port == forwardedPort.hostPort,
+    );
+    if (index != -1) {
+      await _relays.removeAt(index).close();
+    }
+  }
+
+  @override
+  Future<void> dispose() async {
+    final List<TvosVmServiceForward> relays = _relays.toList();
+    _relays.clear();
+    for (final relay in relays) {
+      await relay.close();
+    }
   }
 }
