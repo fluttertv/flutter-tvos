@@ -3,12 +3,23 @@
 // found in the LICENSE file.
 
 import 'dart:async';
+import 'dart:io' show InternetAddress, OSError, ServerSocket, Socket, SocketException;
 
+import 'package:file/file.dart';
+import 'package:file/memory.dart';
 import 'package:flutter_tools/src/base/logger.dart';
+import 'package:flutter_tools/src/base/version.dart';
 import 'package:flutter_tools/src/build_info.dart';
 import 'package:flutter_tools/src/device.dart';
+import 'package:flutter_tools/src/device_port_forwarder.dart';
+import 'package:flutter_tools/src/device_vm_service_discovery_for_attach.dart';
+import 'package:flutter_tools/src/ios/xcodeproj.dart';
+import 'package:flutter_tools/src/macos/xcode.dart';
+import 'package:flutter_tools/src/mdns_discovery.dart';
 import 'package:flutter_tvos/tvos_device.dart';
 import 'package:flutter_tvos/tvos_emulator.dart';
+import 'package:flutter_tvos/tvos_vm_service_forward.dart';
+import 'package:test/fake.dart';
 
 import '../src/common.dart';
 import '../src/context.dart';
@@ -215,11 +226,29 @@ void main() {
   group('TvosPhysicalDeviceLogReader', () {
     final processManager = FakeProcessManager.empty();
 
-    testUsingContext(
-      'launches with VM service token authentication when origin checks are disabled',
-      () async {
+    for (final ({String name, bool authCodes, bool originCheck, List<String> flags}) launch in [
+      (
+        name: 'both VM Service protections',
+        authCodes: false,
+        originCheck: false,
+        flags: <String>[],
+      ),
+      (
+        name: 'the token switched off only when that is asked for',
+        authCodes: true,
+        originCheck: false,
+        flags: <String>['--disable-service-auth-codes'],
+      ),
+      (
+        name: 'the origin check switched off and the token kept',
+        authCodes: false,
+        originCheck: true,
+        flags: <String>['--disable-service-origin-check'],
+      ),
+    ]) {
+      testUsingContext('launches with ${launch.name}', () async {
         processManager.addCommand(
-          const FakeCommand(
+          FakeCommand(
             command: <String>[
               'script',
               '-t',
@@ -237,7 +266,7 @@ void main() {
               '{"OS_ACTIVITY_DT_MODE": "enable"}',
               'com.example.app',
               '--enable-dart-profiling',
-              '--disable-service-origin-check',
+              ...launch.flags,
               '--vm-service-host=0.0.0.0',
             ],
           ),
@@ -248,13 +277,13 @@ void main() {
         await reader.startLogStreamForBundle(
           'device-id',
           'com.example.app',
-          disableServiceOriginCheck: true,
+          disableServiceAuthCodes: launch.authCodes,
+          disableServiceOriginCheck: launch.originCheck,
         );
 
         expect(processManager, hasNoRemainingExpectations);
-      },
-      overrides: <Type, Generator>{ProcessManager: () => processManager},
-    );
+      }, overrides: <Type, Generator>{ProcessManager: () => processManager});
+    }
 
     testWithoutContext('emits lines to log stream', () async {
       final reader = TvosPhysicalDeviceLogReader('test', logger: BufferLogger.test());
@@ -369,65 +398,59 @@ void main() {
       reader.dispose();
     });
 
-    testWithoutContext(
-      'suppresses BackBoardServices snapshot-on-background errors',
-      () async {
-        final testLogger = BufferLogger.test();
-        final reader = TvosPhysicalDeviceLogReader('test', logger: testLogger);
-        final lines = <String>[];
-        reader.logLines.listen(lines.add);
+    testWithoutContext('suppresses BackBoardServices snapshot-on-background errors', () async {
+      final testLogger = BufferLogger.test();
+      final reader = TvosPhysicalDeviceLogReader('test', logger: testLogger);
+      final lines = <String>[];
+      reader.logLines.listen(lines.add);
 
-        // Two snapshots — one when the app first goes to background, another
-        // when the OS retries on a later transition. The hex pointers and the
-        // surrounding NSError formatting vary between OS versions.
-        reader.processLogLine(
-          '2026-05-02 11:31:59.884006+0200 Runner[2956:1500908] [Common] '
-          'Snapshot request 0x3001eed60 complete with error: '
-          '<NSError: 0x3001df870; domain: BSActionErrorDomain; code: 1 ("response-not-possible")>',
-        );
-        reader.processLogLine(
-          '2026-05-02 11:32:13.107011+0200 Runner[2956:1501032] [Common] '
-          'Snapshot request 0x3001a1ef0 complete with error: '
-          '<NSError: 0x3001ef900; domain: BSActionErrorDomain; code: 1 ("response-not-possible")>',
-        );
+      // Two snapshots — one when the app first goes to background, another
+      // when the OS retries on a later transition. The hex pointers and the
+      // surrounding NSError formatting vary between OS versions.
+      reader.processLogLine(
+        '2026-05-02 11:31:59.884006+0200 Runner[2956:1500908] [Common] '
+        'Snapshot request 0x3001eed60 complete with error: '
+        '<NSError: 0x3001df870; domain: BSActionErrorDomain; code: 1 ("response-not-possible")>',
+      );
+      reader.processLogLine(
+        '2026-05-02 11:32:13.107011+0200 Runner[2956:1501032] [Common] '
+        'Snapshot request 0x3001a1ef0 complete with error: '
+        '<NSError: 0x3001ef900; domain: BSActionErrorDomain; code: 1 ("response-not-possible")>',
+      );
 
-        // Real flutter output should still pass through.
-        reader.processLogLine('flutter: backgrounded');
+      // Real flutter output should still pass through.
+      reader.processLogLine('flutter: backgrounded');
 
-        await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
 
-        expect(lines, hasLength(1));
-        expect(lines.first, contains('backgrounded'));
+      expect(lines, hasLength(1));
+      expect(lines.first, contains('backgrounded'));
 
-        reader.dispose();
-      },
-    );
+      reader.dispose();
+    });
 
-    testWithoutContext(
-      'does not swallow other BackBoardServices errors',
-      () async {
-        final testLogger = BufferLogger.test();
-        final reader = TvosPhysicalDeviceLogReader('test', logger: testLogger);
-        final lines = <String>[];
-        reader.logLines.listen(lines.add);
+    testWithoutContext('does not swallow other BackBoardServices errors', () async {
+      final testLogger = BufferLogger.test();
+      final reader = TvosPhysicalDeviceLogReader('test', logger: testLogger);
+      final lines = <String>[];
+      reader.logLines.listen(lines.add);
 
-        // Only the specific `response-not-possible` snapshot failure is
-        // benign. Other BSActionErrorDomain failures (different code or
-        // different action class) are signal — pass them through.
-        reader.processLogLine(
-          '2026-05-02 11:31:59.884006+0200 Runner[2956:1500908] [Common] '
-          'Snapshot request 0x3001eed60 complete with error: '
-          '<NSError: 0x3001df870; domain: BSActionErrorDomain; code: 5 ("denied")>',
-        );
+      // Only the specific `response-not-possible` snapshot failure is
+      // benign. Other BSActionErrorDomain failures (different code or
+      // different action class) are signal — pass them through.
+      reader.processLogLine(
+        '2026-05-02 11:31:59.884006+0200 Runner[2956:1500908] [Common] '
+        'Snapshot request 0x3001eed60 complete with error: '
+        '<NSError: 0x3001df870; domain: BSActionErrorDomain; code: 5 ("denied")>',
+      );
 
-        await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
 
-        expect(lines, hasLength(1));
-        expect(lines.first, contains('denied'));
+      expect(lines, hasLength(1));
+      expect(lines.first, contains('denied'));
 
-        reader.dispose();
-      },
-    );
+      reader.dispose();
+    });
 
     testWithoutContext('does not swallow non-debugger hang detections', () async {
       final testLogger = BufferLogger.test();
@@ -525,6 +548,289 @@ void main() {
     });
   });
 
+  group('TvosDevice.xcodeLaunchArguments', () {
+    testWithoutContext('keep both VM Service protections and open it to the network', () {
+      final List<String> arguments = TvosDevice.xcodeLaunchArguments(
+        DebuggingOptions.enabled(BuildInfo.debug),
+      );
+      expect(arguments, isNot(contains('--disable-service-auth-codes')));
+      expect(arguments, isNot(contains('--disable-service-origin-check')));
+      for (final flag in <String>['--vm-service-host=0.0.0.0', '--enable-dart-profiling']) {
+        expect(arguments.where((String argument) => argument == flag), hasLength(1));
+      }
+      // Only ios-deploy knows these.
+      expect(arguments, isNot(contains('--enable-checked-mode')));
+      expect(arguments, isNot(contains('--verify-entry-points')));
+    });
+
+    testWithoutContext('switch a protection off when that is asked for', () {
+      expect(
+        TvosDevice.xcodeLaunchArguments(
+          DebuggingOptions.enabled(BuildInfo.debug, disableServiceAuthCodes: true),
+        ),
+        contains('--disable-service-auth-codes'),
+      );
+      expect(
+        TvosDevice.xcodeLaunchArguments(
+          DebuggingOptions.enabled(BuildInfo.debug, disableServiceOriginCheck: true),
+        ),
+        contains('--disable-service-origin-check'),
+      );
+    });
+  });
+
+  group('TvosDevice.vmServiceUriForTool', () {
+    final Uri deviceUri = Uri.parse('http://192.168.1.50:53135/aBcD=/');
+    late BufferLogger logger;
+    late TvosDevice device;
+    late TvosDevicePortForwarder forwarder;
+
+    setUp(() {
+      logger = BufferLogger.test();
+      device = TvosDevice('physical-atv-id', name: 'Apple TV', logger: logger, isSimulator: false);
+      forwarder = device.portForwarder as TvosDevicePortForwarder;
+    });
+
+    Future<Uri> uriFor({int? hostPort, bool disableServiceOriginCheck = false}) async {
+      final Uri uri = await device.vmServiceUriForTool(
+        deviceUri,
+        DebuggingOptions.enabled(
+          BuildInfo.debug,
+          hostVmServicePort: hostPort,
+          disableServiceOriginCheck: disableServiceOriginCheck,
+        ),
+      );
+      return uri;
+    }
+
+    Future<bool> isOpen(int port) async {
+      try {
+        (await Socket.connect(InternetAddress.loopbackIPv4, port)).destroy();
+        return true;
+      } on SocketException {
+        return false;
+      }
+    }
+
+    tearDown(() => device.dispose());
+
+    testWithoutContext('is a port on this Mac, with the token kept', () async {
+      final Uri uri = await uriFor();
+      expect(uri.host, '127.0.0.1');
+      expect(uri.port, isNot(deviceUri.port));
+      expect(uri.path, deviceUri.path);
+      expect(await isOpen(uri.port), isTrue);
+    });
+
+    testWithoutContext('closes the port of the launch before', () async {
+      final Uri first = await uriFor();
+      final Uri second = await uriFor();
+      expect(await isOpen(first.port), isFalse);
+      expect(await isOpen(second.port), isTrue);
+    });
+
+    testWithoutContext('uses the port that is asked for, or says that it cannot', () async {
+      final ServerSocket server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final int port = server.port;
+      final Uri other = await uriFor(hostPort: port);
+      expect(other.host, '127.0.0.1');
+      expect(other.port, isNot(port));
+      expect(logger.warningText, contains('Port $port on this Mac cannot be used'));
+
+      await server.close();
+      expect((await uriFor(hostPort: port)).port, port);
+    });
+
+    testWithoutContext('says so when the Apple TV does not answer', () async {
+      void Function(Object error)? unreachable;
+      forwarder.openRelay =
+          ({
+            required String deviceHost,
+            required int devicePort,
+            int hostPort = 0,
+            void Function(Object error)? onUnreachable,
+          }) {
+            expect((deviceHost, devicePort), (deviceUri.host, deviceUri.port));
+            unreachable = onUnreachable;
+            return TvosVmServiceForward.start(deviceHost: deviceHost, devicePort: devicePort);
+          };
+      await uriFor();
+      expect(logger.warningText, isEmpty);
+
+      unreachable!(const SocketException('timed out'));
+      expect(logger.warningText, contains('does not answer at 192.168.1.50:53135'));
+      expect(logger.warningText, contains('Local Network permission'));
+      // The token stays out of it.
+      expect(logger.warningText, isNot(contains('aBcD')));
+    });
+
+    testWithoutContext('says what a refused connection means', () async {
+      void Function(Object error)? unreachable;
+      forwarder.openRelay =
+          ({
+            required String deviceHost,
+            required int devicePort,
+            int hostPort = 0,
+            void Function(Object error)? onUnreachable,
+          }) {
+            unreachable = onUnreachable;
+            return TvosVmServiceForward.start(deviceHost: deviceHost, devicePort: devicePort);
+          };
+      await uriFor();
+      unreachable!(
+        const SocketException('Connection refused', osError: OSError('Connection refused', 61)),
+      );
+      expect(logger.warningText, contains('--vm-service-host=0.0.0.0'));
+      // The Apple TV did answer, so its network is not what is wrong.
+      expect(logger.warningText, isNot(contains('Local Network permission')));
+    });
+
+    testWithoutContext(
+      'is the address on the network, and shown, without the origin check',
+      () async {
+        forwarder.openRelay =
+            ({
+              required String deviceHost,
+              required int devicePort,
+              int hostPort = 0,
+              void Function(Object error)? onUnreachable,
+            }) => fail('nothing to relay: the service accepts its own address then');
+        expect(await uriFor(disableServiceOriginCheck: true), deviceUri);
+        expect(logger.statusText, contains('$deviceUri'));
+      },
+    );
+
+    testWithoutContext('falls back to the address on the network when no port opens', () async {
+      forwarder.openRelay =
+          ({
+            required String deviceHost,
+            required int devicePort,
+            int hostPort = 0,
+            void Function(Object error)? onUnreachable,
+          }) => Future<TvosVmServiceForward>.error(const SocketException('no sockets left'));
+      expect(await uriFor(), deviceUri);
+      expect(logger.warningText, contains('no sockets left'));
+    });
+  });
+
+  group('TvosDevice.portForwarder', () {
+    testWithoutContext('has nothing to do for a simulator', () async {
+      final device = TvosDevice(
+        'sim-uuid',
+        name: 'Apple TV',
+        logger: BufferLogger.test(),
+        isSimulator: true,
+      );
+      expect(device.portForwarder, isA<NoOpDevicePortForwarder>());
+      await device.dispose();
+    });
+
+    testWithoutContext('closes its ports with the device', () async {
+      final device = TvosDevice(
+        'physical-atv-id',
+        name: 'Apple TV',
+        logger: BufferLogger.test(),
+        isSimulator: false,
+      );
+      await device.relayVmService(Uri.parse('http://192.168.1.50:53135/aBcD=/'));
+      expect(device.portForwarder.forwardedPorts, hasLength(1));
+      await device.dispose();
+      expect(device.portForwarder.forwardedPorts, isEmpty);
+    });
+  });
+
+  group('TvosDevice.getVMServiceDiscoveryForAttach', () {
+    late BufferLogger logger;
+    late _FakeMDns mdns;
+
+    setUp(() {
+      logger = BufferLogger.test();
+      mdns = _FakeMDns();
+    });
+
+    TvosDevice deviceWith({required bool isSimulator}) =>
+        TvosDevice('atv-id', name: 'Apple TV', logger: logger, isSimulator: isSimulator);
+
+    testUsingContext('finds the app on an Apple TV and leads to it through this Mac', () async {
+      final TvosDevice device = deviceWith(isSimulator: false);
+      addTearDown(device.dispose);
+      final Uri uri = await device
+          .getVMServiceDiscoveryForAttach(
+            appId: 'com.example.app',
+            filterDevicePort: 53135,
+            ipv6: false,
+            logger: logger,
+          )
+          .firstValidUri();
+
+      expect(mdns.asked, (
+        applicationId: 'com.example.app',
+        deviceVmservicePort: 53135,
+        useDeviceIPAsHost: true,
+      ));
+      expect(uri.host, '127.0.0.1');
+      expect(uri.path, '/aBcD=/');
+      final ForwardedPort forwarded = device.portForwarder.forwardedPorts.single;
+      expect((forwarded.hostPort, forwarded.devicePort), (uri.port, 53135));
+    }, overrides: <Type, Generator>{MDnsVmServiceDiscovery: () => mdns});
+
+    testUsingContext('uses the port on this Mac that is asked for', () async {
+      final ServerSocket free = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final int port = free.port;
+      await free.close();
+
+      final TvosDevice device = deviceWith(isSimulator: false);
+      addTearDown(device.dispose);
+      final Uri uri = await device
+          .getVMServiceDiscoveryForAttach(expectedHostPort: port, ipv6: false, logger: logger)
+          .firstValidUri();
+      expect(uri.port, port);
+    }, overrides: <Type, Generator>{MDnsVmServiceDiscovery: () => mdns});
+
+    testUsingContext('reads the log of a simulator, as before', () {
+      expect(
+        deviceWith(isSimulator: true).getVMServiceDiscoveryForAttach(ipv6: false, logger: logger),
+        isA<LogScanningVMServiceDiscoveryForAttach>(),
+      );
+    }, overrides: <Type, Generator>{MDnsVmServiceDiscovery: () => mdns});
+  });
+
+  group('the command that prepares debugger support', () {
+    for (final installed in <({Version xcode, bool named})>[
+      (xcode: Version(27, 1, 0), named: true),
+      (xcode: Version(16, 2, 0), named: false),
+    ]) {
+      testUsingContext(
+        'with Xcode ${installed.xcode} is ${installed.named ? 'for this Apple TV' : 'left out'}',
+        () {
+          final device = TvosDevice(
+            'the-device-id',
+            name: 'Bedroom',
+            logger: BufferLogger.test(),
+            isSimulator: false,
+          );
+          expect(
+            device.deviceSupport.missingSymbolsWarning(),
+            installed.named
+                ? contains('-prepareDeviceSupport -destination "id=the-device-id"')
+                : isNot(contains('-prepareDeviceSupport')),
+          );
+        },
+        overrides: <Type, Generator>{
+          FileSystem: () => MemoryFileSystem.test(),
+          ProcessManager: FakeProcessManager.any,
+          Xcode: () => Xcode.test(
+            processManager: FakeProcessManager.any(),
+            xcodeProjectInterpreter: XcodeProjectInterpreter.test(
+              processManager: FakeProcessManager.any(),
+              version: installed.xcode,
+            ),
+          ),
+        },
+      );
+    }
+  });
+
   group('TvosDevice.parseDeviceUdid', () {
     // The Xcode-debugger fallback (used when lldb can't attach over a wireless
     // tunnel) identifies the device by its hardware UDID, which we read from
@@ -557,4 +863,28 @@ void main() {
       expect(TvosDevice.parseDeviceUdid(''), isNull);
     });
   });
+}
+
+/// Finds one app, on an Apple TV at 192.168.1.50.
+class _FakeMDns extends Fake implements MDnsVmServiceDiscovery {
+  ({String? applicationId, int? deviceVmservicePort, bool useDeviceIPAsHost})? asked;
+
+  @override
+  Future<Uri?> getVMServiceUriForAttach(
+    String? applicationId,
+    Device device, {
+    int? deviceVmservicePort,
+    int? hostVmservicePort,
+    bool throwOnError = true,
+    Duration timeout = const Duration(minutes: 10),
+    bool useDeviceIPAsHost = false,
+    bool usesIpv6 = false,
+  }) async {
+    asked = (
+      applicationId: applicationId,
+      deviceVmservicePort: deviceVmservicePort,
+      useDeviceIPAsHost: useDeviceIPAsHost,
+    );
+    return Uri.parse('http://192.168.1.50:53135/aBcD=/');
+  }
 }

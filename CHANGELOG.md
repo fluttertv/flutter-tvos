@@ -2,12 +2,58 @@
 
 All notable changes to flutter-tvos will be documented here.
 
-## [Unreleased]
+## [1.14.0] - 2026-12-24
 
 ### Added
 
-- Forward `--disable-service-origin-check` when launching on a physical Apple TV
-  so the debugger can connect over the network while VM service token authentication stays enabled.
+- `--disable-service-origin-check` reaches the app on a physical Apple TV, for a
+  debugger that has to connect to the TV's own address, such as one on another
+  computer. The tool prints that address. `flutter-tvos run` itself does not need
+  the option, see *Fixed*
+  ([#115](https://github.com/fluttertv/flutter-tvos/pull/115)).
+
+### Changed
+
+- **Upgraded to Flutter 3.50.4** (`fd84ba6db81a704a5cc59ea539c3ecc244c930b3`).
+  Engine artifacts rebuilt from the ported patch set and published as
+  [`engine-07ea099c246ec3f02036515c58984de4266a3c3d`](https://github.com/fluttertv/engine-artifacts/releases/tag/engine-07ea099c246ec3f02036515c58984de4266a3c3d).
+- **The Dart VM Service on a physical Apple TV asks for its token again.** The
+  tool used to switch the token off, and the service of a debug or profile build
+  listens on the local network, so anyone on it could take control of the app. The
+  address the tool prints now carries the token, as it does for a simulator.
+  `--disable-service-auth-codes` still switches it off
+  ([#118](https://github.com/fluttertv/flutter-tvos/pull/118)).
+- **VoiceOver and Flutter's focus stay together.** When Flutter's focus moves,
+  the tvOS focus and the VoiceOver cursor move with it, so Select activates the
+  widget the cursor is on, and a row can be walked past its visible edge. Two
+  cases are still open: an arrow held right after launch, and a swipe that ends on
+  a text field. For swipes to move Flutter's focus as well, use
+  `TvOSFollowFocusCursor` from `flutter_tvos` 1.2.0 or `onFocus`; that package's
+  README says when to use which, and what to do when a focused item is left partly
+  cut off.
+- While VoiceOver or Switch Control runs, a click near the edge of the clickpad is
+  a Select, not an arrow.
+- The engine reports whether a remote key came from a swipe, a click, a press or a
+  media button, for `TvRemoteController.sourceOf` in `flutter_tvos` 1.2.0.
+
+### Fixed
+
+- **`flutter-tvos run --debug` connects to a physical Apple TV.** The app
+  started, but the Dart VM Service refused the tool with a 403, because it does
+  not accept a request addressed to the Apple TV's network address. The tool now
+  relays a port on the Mac to it and connects there, so hot reload and hot
+  restart work without a flag, and the service's own checks stay on. When the
+  Apple TV cannot be reached, the tool says so instead of only trying again
+  ([#118](https://github.com/fluttertv/flutter-tvos/pull/118)).
+- **`flutter-tvos attach` reaches an app on a physical Apple TV.** It got the same
+  403 when it was given the app's address on the network, and never found the app
+  when it was given none. It now looks for the app on the network, and connects
+  through a relayed port as `run` does
+  ([#118](https://github.com/fluttertv/flutter-tvos/pull/118)).
+- The warnings about debugger support for the Apple TV also name the command that
+  prepares it (Xcode 16.3 and later), for when the Devices window does not start it.
+- The guides cover debugging on a physical Apple TV and name the right keys while
+  an app runs: `v` opens DevTools, `d` detaches.
 
 ## [1.13.2] - 2026-12-10
 

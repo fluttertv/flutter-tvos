@@ -63,7 +63,7 @@ jobs:
           TMPDIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)" flutter/bin/dart test test/
 
       # The step above is path-scoped to the root suite, so the bundled
-      # package's 103 tests never ran. They are widget tests and need the
+      # package's tests never ran. They are widget tests and need the
       # flutter runner rather than `dart test`. Among them is
       # rcu/protocol_drift_test.dart, which pins the RCU wire protocol
       # against FlutterTvRemoteProtocol.h — the test most likely to catch
@@ -107,3 +107,67 @@ jobs:
       - name: Analyze packages/flutter_tvos
         working-directory: packages/flutter_tvos
         run: ../../flutter/bin/flutter analyze --fatal-infos
+
+  # Sync main starts only when every job here is green, and a release starts
+  # from main. So this is what keeps a version from going out before the engine
+  # it pins can be downloaded.
+  #
+  # A Flutter port is two pull requests: one in fluttertv/engine, which Codemagic
+  # builds for a few hours once it is merged, and one here, which pins the result.
+  # They are meant to be merged together, so this waits instead of failing. When
+  # the engine is there, the run turns green and the release follows by itself.
+  #
+  # Skipped on a pull request, where a missing engine is the normal state.
+  engine:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    # No point in holding a runner for hours when the tests already failed.
+    needs: [test, analyze]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait for the pinned engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(tr -d '[:space:]' < bin/internal/engine.version)
+          if [ -z "$TAG" ]; then
+            echo "::error::bin/internal/engine.version is empty."
+            exit 1
+          fi
+          # Below GitHub's limit of 6 hours for a job, so that the message at the
+          # end is printed.
+          DEADLINE=$((SECONDS + 340 * 60))
+          FAILED=0
+          while true; do
+            # A draft answers 404 here, like a release that does not exist. A
+            # prerelease does answer, but that is a build of a branch, published
+            # by hand to try it on a device, and not what a release may ship.
+            if PRERELEASE=$(gh api "repos/fluttertv/engine-artifacts/releases/tags/$TAG" --jq .prerelease 2>reason); then
+              FAILED=0
+              [ "$PRERELEASE" = false ] && break
+              WHY="only a prerelease of it exists, which is a test build of a branch"
+            elif grep -q 'HTTP 404' reason; then
+              FAILED=0
+              WHY="it is not published yet"
+            else
+              # Not an answer about the engine. Once can be the network, three
+              # times in a row will not get better by waiting.
+              FAILED=$((FAILED + 1))
+              WHY="GitHub did not say: $(tr '\n' ' ' < reason)"
+              if [ "$FAILED" -ge 3 ]; then
+                echo "::error::Could not find out whether $TAG is published. $WHY"
+                exit 1
+              fi
+            fi
+            if [ "$SECONDS" -ge "$DEADLINE" ]; then
+              echo "::error::Gave up waiting for $TAG: $WHY. main stays where it is and nothing is released."
+              echo "Its build runs on Codemagic after the engine's pull request is merged."
+              echo "Once it is published, re-run this job. If the engine was published under"
+              echo "another name, pin that one in bin/internal/engine.version."
+              exit 1
+            fi
+            echo "$(date -u '+%H:%M') UTC: waiting for $TAG, $WHY"
+            sleep 300
+          done
+          echo "$TAG is published."

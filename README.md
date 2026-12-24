@@ -34,8 +34,8 @@ CLI, the same way flutter-tizen and flutter-elinux work.
 ## Versions
 
 Every release pins one Flutter SDK and the matching tvOS engine together, and
-the tag names both: `v<flutter>-tvos.<cli>`, so `v3.47.3-tvos.1.10.2` is
-flutter-tvos 1.10.2 on Flutter 3.47.3. The release badge above is the current
+the tag names both: `v<flutter>-tvos.<cli>`, so `v3.50.4-tvos.1.14.0` is
+flutter-tvos 1.14.0 on Flutter 3.50.4. The release badge above is the current
 one. `flutter-tvos versions` lists every line that is still supported, and
 `flutter-tvos use <version>` switches between them.
 
@@ -159,7 +159,7 @@ if (FlutterTvosPlatform.isAppleMobile) {          // iPhone, iPad, OR Apple TV
 }
 ```
 
-**3. Build focus-first on tvOS.** Apple TV has no touch — users navigate with the Siri Remote via the system focus engine. Apply `Focus` / `FocusableActionDetector` widgets and design for D-pad traversal.
+**3. Build focus-first on tvOS.** Apple TV has no touch — users navigate with the Siri Remote via the system focus engine. Apply `Focus` / `FocusableActionDetector` widgets and design for D-pad traversal. With VoiceOver on, its cursor follows Flutter's focus. For a swipe to move Flutter's focus as well, see [Flutter's focus under a screen reader](packages/flutter_tvos/README.md#flutters-focus-under-a-screen-reader).
 
 **4. Plugin dependencies:** if your iOS app uses `url_launcher`, `shared_preferences`, `path_provider`, etc., each one needs a tvOS federated package (`url_launcher_tvos`, `shared_preferences_tvos`, …) or your tvOS build will compile but calls will throw `MissingPluginException` at runtime. Before porting, audit your `pubspec.yaml` for plugins with native iOS code and check whether a `_tvos` variant exists.
 
@@ -181,7 +181,7 @@ Then inside `io_impl.dart`, branch on `Platform.isTvOS` vs `Platform.isIOS`.
 - **No WebKit / `webview_flutter`.** tvOS does not ship WebKit. Plugins depending on `WKWebView` will not compile for Apple TV.
 - **No haptics, clipboard, or status bar.** `HapticFeedback.*`, `Clipboard.*`, and `SystemChrome.setSystemUIOverlayStyle` are no-ops on tvOS.
 - **No `fork()`.** Apple TV disallows `fork()` entirely. Some background-work libraries are affected; Perfetto's daemonize path is already patched in our engine build.
-- **On-device debug needs a debugger attached.** Debug (JIT) now works on a physical Apple TV — `flutter-tvos run -d <appletv> --debug` gives you hot reload, hot restart, and DevTools over the wireless CoreDevice tunnel (the bundled tvOS debug engine artifact ships the `NOTIFY_DEBUGGER_ABOUT_RX_PAGES` hook lldb's attach needs). Because Apple TV is wireless-only the attach is slower than USB iOS; the **simulator remains the fast-iteration path** for debug. Release/profile on device run AOT and need no debugger.
+- **On-device debug needs a debugger attached.** Debug (JIT) works on a physical Apple TV — `flutter-tvos run -d <appletv> --debug` gives you hot reload, hot restart, and DevTools over the network (the bundled tvOS debug engine artifact ships the `NOTIFY_DEBUGGER_ABOUT_RX_PAGES` hook lldb's attach needs). No extra flag is needed; see [Debugging on a physical Apple TV](doc/debug-app.md#debugging-on-a-physical-apple-tv). Because Apple TV is wireless-only the attach is slower than USB iOS; the **simulator remains the fast-iteration path** for debug. Release/profile on device run AOT and need no debugger.
 - **Metal-only rendering.** No OpenGL backend. Apps relying on GL-specific platform views will not work.
 
 ## Code signing
@@ -278,7 +278,7 @@ flutter-tvos plugin port --from-pub url_launcher_ios --output url_launcher_tvos
 See [Porting an existing plugin](doc/port-plugin.md) for the full flag
 reference, what the transformer does and doesn't do, and how to read the
 generated `PORTING_REPORT.md`. The [`fluttertv/plugins`](https://github.com/fluttertv/plugins)
-repo is 11 packages produced this way — useful as worked examples.
+repo holds 25 ported packages, useful as worked examples.
 
 ## Docs
 

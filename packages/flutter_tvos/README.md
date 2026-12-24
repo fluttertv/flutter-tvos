@@ -821,27 +821,29 @@ flag lands on the merged node, the engine never sends the focus action to a text
 field, and focus silently stops following for the whole card. Use the recipe
 above for anything composite.
 
-Off tvOS the wrapper builds its child alone and changes nothing, so a shared
-Android TV build pays none of this.
+Off tvOS, on an iPhone or iPad as well as on Android TV, the wrapper builds its
+child alone and changes nothing, so a shared build pays none of this.
 
-### What neither of them does
+### What to know about both
 
-**The sync runs one way.** The cursor moves Flutter's focus; Flutter's focus
-never moves the cursor. An app that focuses a node itself — autofocus on a new
-route, a "back to top" button, focus restored after a dialog — leaves the cursor
-where it was, and Select will press what the app focused rather than what was
-read.
+**They cover one direction.** The cursor moves Flutter's focus. The other one is
+the engine's: when Flutter's focus moves, it takes the cursor along, from a
+widget of your app that the cursor is on. Where the cursor starts is up to tvOS,
+after a cold start or when a dialog closes. Right after launch it can still be
+behind Flutter's focus until the next key press.
 
-**Nothing scrolls a rail by itself.** While an assistive technology runs a swipe
-synthesises no arrow key, so Flutter's directional traversal never runs, and a
-tile fully off screen is marked hidden and the cursor cannot reach it. Scroll
-the rail yourself when focus changes — `Scrollable.ensureVisible` from
-`onFocusChange` — or a 200-tile rail is as long as the screen under VoiceOver.
-Jump rather than animate while an assistive technology runs, and give each item
-a stable key so a rebuild does not destroy the node the cursor is on.
+**tvOS scrolls as well.** A swipe synthesises no arrow key while an assistive
+technology runs, so it is tvOS and not Flutter's directional traversal that
+brings an off-screen tile in. After an arrow key both scroll, and the row may not
+come to rest where Flutter put it: the focused tile can be left partly cut off.
+If you see that, scroll it in yourself when it takes focus, with
+`Scrollable.ensureVisible` from `onFocusChange`, and jump rather than animate
+while an assistive technology runs, so that two movements do not pull at one row.
+Give each item a stable key, so that a rebuild does not destroy the node the
+cursor is on.
 
-**It needs an engine that dispatches the action** — fluttertv engine 3.50.2 and
-later. On an earlier artifact the handler is simply never called.
+**They need an engine that dispatches the action** — fluttertv engine 3.50.4 and
+later. On an earlier one the handler is simply never called.
 
 All of this disappears when the framework's iOS exclusion is lifted upstream
 (flutter/flutter#150030 is the blocker its TODO names): a plain `Focus` will then

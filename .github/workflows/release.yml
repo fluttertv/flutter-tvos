@@ -60,8 +60,8 @@ jobs:
         run: |
           TMPDIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)" flutter/bin/dart test test/
 
-      # Path-scoped to the root suite, so the bundled package's 103 widget
-      # tests need their own step with the flutter runner. See test.yml.
+      # Path-scoped to the root suite, so the bundled package's widget tests
+      # need their own step with the flutter runner. See test.yml.
       - name: Run package tests
         working-directory: packages/flutter_tvos
         run: ../../flutter/bin/flutter test

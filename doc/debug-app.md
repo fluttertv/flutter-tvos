@@ -45,13 +45,32 @@ While the app is running:
 
 Hot reload injects updated Dart code without losing state. Hot restart restarts the Dart VM and resets state.
 
+## Debugging on a physical Apple TV
+
+Debug mode works on a real Apple TV as well, with hot reload, hot restart and DevTools:
+
+```bash
+flutter-tvos run -d <device_id>
+```
+
+- **Same network.** The Mac and the Apple TV have to be on the same network, and your terminal needs Local Network permission (**System Settings ▸ Privacy & Security ▸ Local Network**). When the tool cannot reach the app within 10 seconds it says so, and keeps trying.
+- **Starting takes longer** than on a simulator, often more than a minute. Debug mode needs a debugger attached, and the tool attaches it over the network.
+- **After a tvOS update** Xcode has to prepare debugger support for the device first. The tool says so when it is missing and, from Xcode 16.3 on, names the command that prepares it.
+- **Connect to the address on your Mac.** The app's Dart VM Service answers requests sent to the Apple TV's own address with a 403. The tool therefore relays a port on your Mac to the TV and prints that address, `http://127.0.0.1:<port>/<token>=/`. VS Code and DevTools use it as they do for a simulator. It works until `flutter-tvos run` ends.
+- **Attaching from another terminal** needs no address: `flutter-tvos attach -d <device_id>` finds the app on the network and relays a port of its own to it. Add `--profile` for a profile build. `--debug-url` takes the address `run` prints and also the app's address on the Apple TV. The search goes by what running apps announce, not by the device. If another Flutter app is running on the network, name yours with `--app-id <bundle_id>`, or its port with `--device-vmservice-port`.
+- **A profile build you start yourself** listens on the Apple TV only, where the tool cannot reach it. Start it with `--vm-service-host=0.0.0.0` to attach to it. For [`devicectl`](#physical-apple-tv) that is an argument after the bundle identifier.
+
+Add `--disable-service-origin-check` only when something has to connect to the Apple TV's own address, such as a debugger on another computer. The tool then prints that address too. The option switches off the service's check of where a request comes from and keeps the token in the address. It cannot be combined with `--disable-service-auth-codes`. A debugger on another computer needs `--no-dds` as well: without it the service sends the debugger on to an address that only your Mac can open.
+
+> **Note:** a debug or profile build listens on your local network while it runs, and whoever has the token can control the app. The app also announces the token over Bonjour, which is how `attach` finds it. So debug only on a network you trust.
+
 ## Opening DevTools in the Browser
 
 Flutter DevTools provides a suite of performance and inspection tools including the widget inspector, memory profiler, and CPU profiler.
 
 ### From the terminal
 
-While `flutter-tvos run` is active, press `d` in the terminal. The CLI opens DevTools in your default browser automatically.
+While `flutter-tvos run` is active, press `v` in the terminal. The CLI opens DevTools in your default browser automatically.
 
 Alternatively, copy the DevTools URL printed in the terminal output:
 

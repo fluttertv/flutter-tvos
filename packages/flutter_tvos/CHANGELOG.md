@@ -1,4 +1,4 @@
-## Unreleased
+## 1.2.0
 
 ### Flutter's focus under a screen reader
 
@@ -7,14 +7,20 @@
   VoiceOver the cursor rides the platform's focus engine and Flutter's focus does
   not follow, so Select — which arrives as a key — activates the widget Flutter
   focused rather than the one the viewer heard. Needs an engine that dispatches
-  the focus action: fluttertv engine 3.50.2 and later.
+  the focus action: fluttertv engine 3.50.4 and later.
+- The wrapper is active on tvOS only. On an iPhone or iPad, which report the same
+  target platform, it builds its child alone.
+- A wrapped child that has a focus node but takes no focus, because of
+  `ExcludeFocus`, `canRequestFocus: false` or a route on its way out, is not
+  reported as a child with nothing to focus. A debug build says once what keeps
+  the focus out.
+- `FlutterTvosPlatform.debugIsTvosOverride` lets a test, which never runs on tvOS,
+  build what the wrapper builds there.
 - For a widget you wrote, no wrapper is needed and none should be used: put
   `onFocus` on the `Semantics` it already has, beside its tap. The wrapper has to
   merge the child's semantics to reach the right node, which makes a second
   control inside the subtree unreachable with a screen reader on. The README
   leads with the recipe for that reason.
-
-## 1.2.0
 
 ### Where a remote key came from
 

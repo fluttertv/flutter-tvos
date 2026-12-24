@@ -13,6 +13,7 @@ import 'package:flutter_tools/src/build_info.dart';
 import 'package:flutter_tools/src/ios/device_support.dart';
 import 'package:flutter_tools/src/ios/lldb.dart';
 import 'package:flutter_tools/src/ios/xcodeproj.dart';
+import 'package:flutter_tools/src/macos/xcode.dart';
 import 'package:flutter_tvos/tvos_device.dart';
 import 'package:flutter_tvos/tvos_device_support.dart';
 import 'package:flutter_tvos/tvos_emulator.dart';
@@ -45,10 +46,14 @@ void main() {
     Directory? homeDirectory,
     String? modelCode = 'AppleTV14,1',
     String? version = '26.6 (23L773)',
+    String? deviceId,
+    Version? xcodeVersion,
   }) => TvosDeviceSupport(
     homeDirectory: homeDirectory ?? home,
     modelCode: modelCode,
     operatingSystemVersion: version,
+    deviceId: deviceId,
+    xcodeVersion: xcodeVersion,
   );
 
   Directory deviceDir() => fs.directory(_deviceDirPath);
@@ -137,6 +142,45 @@ void main() {
       final String? warning = support().missingSymbolsWarning();
       expect(warning, contains('has not prepared debugger support'));
       expect(warning, isNot(contains('finished')));
+    });
+
+    testWithoutContext('names the command that prepares this device in every message', () {
+      const deviceId = '00008110-000A1B2C3D4E5F60';
+      const command = 'xcrun xcodebuild -prepareDeviceSupport -destination "id=$deviceId"';
+      final xcode163 = Version(16, 3, 0);
+
+      expect(
+        support(
+          modelCode: null,
+          deviceId: deviceId,
+          xcodeVersion: xcode163,
+        ).missingSymbolsWarning(),
+        allOf(contains('could not work out'), contains(command)),
+      );
+      final TvosDeviceSupport known = support(deviceId: deviceId, xcodeVersion: xcode163);
+      expect(known.missingSymbolsWarning(), allOf(contains('has not prepared'), contains(command)));
+
+      deviceDir().childDirectory('Symbols').createSync(recursive: true);
+      deviceDir().childFile('.finalized').createSync();
+      expect(known.missingSymbolsWarning(), allOf(contains('may be stale'), contains(command)));
+      expect(
+        known.missingSymbolsWarning(warnWhenSymbolsExist: true),
+        allOf(contains('probably stale'), contains(command)),
+      );
+    });
+
+    testWithoutContext('does not name a command that would not prepare this device', () {
+      final Matcher noCommand = isNot(contains('-prepareDeviceSupport'));
+      final xcode27 = Version(27, 1, 0);
+      // Without a destination it prepares whichever device it finds first.
+      expect(support(xcodeVersion: xcode27).missingSymbolsWarning(), noCommand);
+      // Older ones answer with an unknown build action.
+      final xcode162 = Version(16, 2, 0);
+      expect(
+        support(deviceId: 'id', xcodeVersion: xcode162).missingSymbolsWarning(),
+        allOf(noCommand, contains('Open Xcode with the Apple TV connected')),
+      );
+      expect(support(deviceId: 'id').missingSymbolsWarning(), noCommand);
     });
 
     testWithoutContext('still warns, without a path, when the device cannot be identified', () {
@@ -264,14 +308,31 @@ void main() {
       expect(created, 1);
     });
 
-    testUsingContext("builds the device's support from its home directory, model and build", () {
-      final TvosDevice device = TvosEmulator.parseDevicectlOutput(
-        _devicectlAppleTv,
-        BufferLogger.test(),
-      ).single;
+    testUsingContext(
+      "builds the device's support from its home directory, model, build and id",
+      () {
+        final TvosDevice device = TvosEmulator.parseDevicectlOutput(
+          _devicectlAppleTv,
+          BufferLogger.test(),
+        ).single;
 
-      expect(device.deviceSupport.deviceDirectory?.path, _deviceDirPath);
-    }, overrides: overrides());
+        expect(device.deviceSupport.deviceDirectory?.path, _deviceDirPath);
+        expect(
+          device.deviceSupport.missingSymbolsWarning(),
+          contains('-prepareDeviceSupport -destination "id=${device.id}"'),
+        );
+      },
+      overrides: <Type, Generator>{
+        ...overrides(),
+        Xcode: () => Xcode.test(
+          processManager: FakeProcessManager.any(),
+          xcodeProjectInterpreter: XcodeProjectInterpreter.test(
+            processManager: FakeProcessManager.any(),
+            version: Version(27, 1, 0),
+          ),
+        ),
+      },
+    );
   });
 
   group('TvosDevice.attachLldb', () {

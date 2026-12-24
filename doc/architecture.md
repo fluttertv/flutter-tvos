@@ -2,7 +2,7 @@
 
 ## Overview
 
-`flutter-tvos` is a Dart CLI tool that acts as a Flutter tvOS custom embedder. It wraps an unmodified Flutter 3.44.1 SDK and injects tvOS-specific overrides via Flutter's dependency injection system (`runner.run()` with `overrides: <Type, Generator>{}`). It follows the same architectural pattern as flutter-tizen, flutter-elinux, and flutter-webos.
+`flutter-tvos` is a Dart CLI tool that acts as a Flutter tvOS custom embedder. It wraps an unmodified Flutter SDK, pinned in `bin/internal/flutter.version`, and injects tvOS-specific overrides via Flutter's dependency injection system (`runner.run()` with `overrides: <Type, Generator>{}`). It follows the same architectural pattern as flutter-tizen, flutter-elinux, and flutter-webos.
 
 The CLI is designed to feel identical to the standard `flutter` CLI for end users — the same commands (`build`, `run`, `devices`, `doctor`, `clean`) work as expected, with the platform layer swapped out for tvOS.
 
@@ -55,6 +55,8 @@ flutter-tvos/
 │   ├── tvos_builder.dart         # Static buildBundle() orchestrator
 │   ├── tvos_device.dart          # tvOS device representation
 │   ├── tvos_device_discovery.dart # Simulator detection via xcrun simctl
+│   ├── tvos_device_support.dart  # Xcode debugger support for a physical Apple TV
+│   ├── tvos_vm_service_forward.dart # Loopback relay to the VM Service on an Apple TV
 │   ├── tvos_doctor.dart          # Doctor validators
 │   ├── tvos_project.dart         # tvOS project directory management
 │   ├── tvos_application_package.dart # .app bundle representation
@@ -118,7 +120,7 @@ What happens when you run `flutter-tvos run -d <device_id>`:
 6. `xcrun simctl launch <device_id> <bundle_id>` launches the app.
 7. `ProtocolDiscovery` scans the log stream for the VM service URI printed by the Flutter runtime.
 8. `LaunchResult.succeeded(vmServiceUri: ...)` is returned to the base `RunCommand`.
-9. The base `RunCommand` creates a `HotRunner`, enabling hot reload (`r`), hot restart (`R`), DevTools (`d`), and quit (`q`).
+9. The base `RunCommand` creates a `HotRunner`, enabling hot reload (`r`), hot restart (`R`), DevTools (`v`), and quit (`q`).
 
 ### Physical Apple TV (debug)
 
@@ -136,8 +138,19 @@ mirrors stock iOS `IOSDevice._startAppOnCoreDevice`:
    `tvos/Runner.xcworkspace` + the `Runner` scheme). The first run prompts to allow controlling
    Xcode (Settings ▸ Privacy & Security ▸ Automation).
 3. The VM Service URI is resolved via **mDNS** (device LAN IP), since wireless device-log
-   discovery is unavailable; then the base `HotRunner` provides hot reload / restart / DevTools
-   exactly as on the simulator.
+   discovery is unavailable.
+4. **The tool connects through a relay.** The VM Service answers 403 to a request addressed to
+   the device's LAN IP. `TvosVmServiceForward` listens on a loopback port and passes the
+   connection on, so the service sees a `Host` it accepts and its own checks stay on, and so
+   does the token in its address. That stops web pages and programs that only try ports. It
+   does not stop one that asks Bonjour, where the app announces the token; `attach` gets it
+   from there as well. With `--disable-service-origin-check` there is nothing to relay: the
+   service then accepts its own address, and the tool connects to that. The relays belong to
+   the device's `DevicePortForwarder` (`TvosDevicePortForwarder`), which closes them with the
+   device. `flutter-tvos attach` goes the same way:
+   `TvosDevice.getVMServiceDiscoveryForAttach` finds the app over mDNS, and
+   `TvosAttachCommand` relays an address given with `--debug-url`.
+5. The base `HotRunner` provides hot reload / restart / DevTools exactly as on the simulator.
 
 ---
 
@@ -197,7 +210,7 @@ FFI plugins are not added to the plugin registrant — they are linked and loade
 
 ## Implementation Notes
 
-- **Private fields in base classes** — `CachedArtifacts`, `FlutterBuildSystem`, and related Flutter 3.44.1 classes use private fields (`_fileSystem`, `_platform`). Subclasses must pass all named parameters directly to the `super()` constructor.
+- **Private fields in base classes** — `CachedArtifacts`, `FlutterBuildSystem`, and related `flutter_tools` classes use private fields (`_fileSystem`, `_platform`). Subclasses must pass all named parameters directly to the `super()` constructor.
 - **`BuildMode` has no `.isDebug` getter** — compare explicitly: `buildMode == BuildMode.debug`.
 - **`Generator` typedef** — imported from `package:flutter_tools/src/context_runner.dart`; this import is required in `executable.dart`.
 - **Simulator builds require debug mode** — release and profile builds need `gen_snapshot` for AOT compilation, which targets a physical device.
@@ -242,4 +255,7 @@ test/
 | `tvos_plugin_template_test.dart` | Swift template generation, class name conversion, pubspec patching, podspec |
 | `tvos_code_signing_test.dart` | `.pbxproj` parsing, keychain identity, simulator vs device signing |
 | `tvos_clean_test.dart` | Build artifact identification, missing directory handling |
-| `tvos_physical_device_test.dart` | `devicectl` JSON parsing, physical device properties, log reader |
+| `tvos_physical_device_test.dart` | `devicectl` JSON parsing, physical device properties, log reader, launch flags |
+| `tvos_device_support_test.dart` | Whether Xcode has prepared debugger support, and what to do when not |
+| `tvos_vm_service_forward_test.dart` | The relay to the VM Service on an Apple TV |
+| `tvos_changelog_test.dart` | The newest changelog section names the pinned engine and Flutter commit |

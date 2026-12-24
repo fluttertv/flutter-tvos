@@ -46,13 +46,14 @@
 
 ### Verify the setup
 
-Run `flutter-tvos doctor` to check that all required components are in place. Only the `Flutter` and `Xcode` entries are required; Android-related warnings can be ignored.
+Run `flutter-tvos doctor` to check that all required components are in place. Only the `Flutter`, `tvOS toolchain` and `Xcode` entries are required; Android-related warnings can be ignored. The warning that `Flutter` is on an unknown channel is expected: flutter-tvos keeps its own copy of the SDK, pinned to one release.
 
 ```
 $ flutter-tvos doctor
 Doctor summary (to see all details, run flutter-tvos doctor -v):
-[✓] Flutter (Channel unknown, 3.44.1, on macOS, locale en-US)
-[✓] Xcode - develop for iOS and tvOS (Xcode 15.4)
+[!] Flutter (Channel [user-branch], 3.50.4, on macOS 27.2.1, locale en-US)
+[✓] tvOS toolchain - develop for Apple tvOS devices
+[✓] Xcode - develop for iOS and macOS (Xcode 27.1)
 [✓] Connected device (1 available)
 ```
 
@@ -63,7 +64,7 @@ flutter-tvos does not include an emulator manager. Simulators are created and ma
 1. Open Xcode.
 2. Go to **Window > Devices and Simulators**.
 3. Click the **Simulators** tab, then the **+** button.
-4. Choose **tvOS** as the platform, select a device type (e.g. Apple TV 4K), and pick a tvOS runtime (13.0 or later).
+4. Choose **tvOS** as the platform, select a device type (e.g. Apple TV 4K), and pick a tvOS runtime (15.0 or later).
 
 Once created, the simulator will appear in the `flutter-tvos devices` output.
 
@@ -91,7 +92,7 @@ Before running, confirm that your simulator is visible:
 ```
 $ flutter-tvos devices
 Found 1 connected device:
-  Apple TV 4K (3rd generation) (tvos) • <device-id> • apple-tv • tvOS 17.0
+  Apple TV 4K (3rd generation) (tv) • <device-id> • tvos • tvOS 27.0
 ```
 
 Simulators are discovered automatically via `xcrun simctl`. If no devices appear, make sure you have created a tvOS simulator in Xcode and that it is booted.
@@ -117,7 +118,8 @@ Flutter run key commands.
 r Hot reload.
 R Hot restart.
 h List all available interactive commands.
-d Open Flutter DevTools.
+d Detach (terminate "flutter run" but leave application running).
+c Clear the screen
 q Quit (terminate the application on the device).
 
 A Dart VM Service on Apple TV 4K is available at: http://127.0.0.1:56342/abc123=/

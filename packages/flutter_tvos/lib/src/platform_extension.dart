@@ -4,6 +4,8 @@
 
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 /// Cheap, synchronous tvOS detection that mirrors the style of
 /// `Platform.isIOS`, `Platform.isAndroid`, etc.
 ///
@@ -47,7 +49,22 @@ abstract final class FlutterTvosPlatform {
   /// by our Dart VM patch on Apple TV). The engine also exposes a native
   /// `Platform.isTvOS` getter at runtime, but we use the string check here
   /// so code analyzes cleanly against an unpatched Dart SDK in IDE tooling.
-  static bool get isTvos => Platform.operatingSystem == 'tvos';
+  static bool get isTvos {
+    bool? overridden;
+    assert(() {
+      overridden = debugIsTvosOverride;
+      return true;
+    }());
+    return overridden ?? Platform.operatingSystem == 'tvos';
+  }
+
+  /// What [isTvos] answers in a test, which never runs on tvOS.
+  ///
+  /// Null, the default, asks the operating system. Only looked at where asserts
+  /// are enabled, so it changes nothing in a profile or release build. Set it
+  /// back to null when the test is done.
+  @visibleForTesting
+  static bool? debugIsTvosOverride;
 
   /// Whether the current operating system is iOS in the strict sense —
   /// iPhone or iPad — and **not** tvOS.

@@ -2,8 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/widgets.dart'
     show
@@ -13,11 +12,14 @@ import 'package:flutter/widgets.dart'
         FlutterErrorDetails,
         Focus,
         FocusNode,
+        FocusScopeNode,
         MergeSemantics,
         Semantics,
         State,
         StatefulWidget,
         Widget;
+
+import '../platform_extension.dart' show FlutterTvosPlatform;
 
 /// Moves Flutter's focus to a focusable you cannot edit, when the tvOS focus
 /// cursor lands on it.
@@ -82,21 +84,22 @@ import 'package:flutter/widgets.dart'
 ///
 /// ## What it does not do
 ///
-/// The sync runs one way. The cursor moves Flutter's focus; Flutter's focus
-/// never moves the cursor. An app that focuses a node itself -- autofocus on a
-/// new route, a "back to top" button, focus restored after a dialog -- leaves
-/// the cursor where it was.
+/// It covers one direction: the cursor moves Flutter's focus. The other one is
+/// the engine's own. When Flutter's focus moves, the engine that dispatches the
+/// focus action also takes the cursor along, from a widget of this app that the
+/// cursor is on, so nothing has to be wrapped for it.
 ///
-/// While an assistive technology runs, a swipe synthesises no arrow key, so
-/// Flutter's directional traversal never runs and nothing scrolls a list on its
-/// own; a tile fully off screen is marked hidden and the cursor cannot reach it.
-/// Scroll the rail yourself when focus changes, give each item a stable key, and
-/// jump rather than animate while an assistive technology runs.
+/// It does not scroll. While an assistive technology runs the platform does, for
+/// a swipe on its own and after an arrow key together with Flutter, and the
+/// focused tile can be left partly cut off. The README says what to do about
+/// that. Give each item a stable key, so that a rebuild does not destroy the
+/// node the cursor is on.
 ///
-/// On any platform other than tvOS this is a passthrough that builds [child]
-/// alone: the framework registers the handler itself there, and merging the
-/// subtree would cost a shared Android TV build an accessibility regression for
-/// no gain.
+/// On any platform other than tvOS, an iPhone or iPad included, this is a
+/// passthrough that builds [child] alone. Nothing asks for focus through this
+/// action on a phone, every other platform's [Focus] registers the handler
+/// itself, and merging the subtree would cost a shared build an accessibility
+/// regression for no gain.
 class TvOSFollowFocusCursor extends StatefulWidget {
   /// Creates a wrapper that lets the tvOS focus cursor move Flutter's focus.
   const TvOSFollowFocusCursor({super.key, this.focusNode, required this.child});
@@ -126,6 +129,7 @@ class _TvOSFollowFocusCursorState extends State<TvOSFollowFocusCursor> {
   );
 
   bool _reported = false;
+  bool _explained = false;
 
   @override
   void dispose() {
@@ -156,6 +160,38 @@ class _TvOSFollowFocusCursorState extends State<TvOSFollowFocusCursor> {
     );
   }
 
+  /// Says once, in a debug build, why [node] did not take focus.
+  ///
+  /// Something in the app keeps focus out, which is a decision and no defect, so
+  /// it is not reported. But the control is still in the semantics tree. The
+  /// cursor lands on it and Select activates something else, which looks as if
+  /// this widget did not work.
+  ///
+  /// Not said when a scope is what keeps focus out: a route's scope does so
+  /// while the route is on its way out, and is gone a moment later.
+  void _explainRefusal(FocusNode node) {
+    assert(() {
+      final List<FocusNode> keepingOut = node.ancestors
+          .where((FocusNode ancestor) => !ancestor.descendantsAreFocusable)
+          .toList();
+      if (_explained || keepingOut.any((FocusNode it) => it is FocusScopeNode)) {
+        return true;
+      }
+      _explained = true;
+      final String why = keepingOut.isEmpty
+          ? 'its focus node (${node.debugLabel ?? 'unnamed'}) has canRequestFocus '
+              'set to false'
+          : 'an ancestor such as ExcludeFocus keeps focus out';
+      debugPrint(
+        'TvOSFollowFocusCursor: the tvOS cursor is on a control that takes no '
+        "focus: $why. Flutter's focus stays where it was, and Select activates "
+        'what has it. If the control is meant to be out of reach, wrap it in '
+        'ExcludeSemantics as well, so that the cursor does not land on it.',
+      );
+      return true;
+    }());
+  }
+
   void _takeFocus() {
     if (!mounted) {
       return;
@@ -170,9 +206,11 @@ class _TvOSFollowFocusCursorState extends State<TvOSFollowFocusCursor> {
         _reportUnhonoured('the focusNode given to it is in no widget tree');
       } else if (explicit.canRequestFocus) {
         explicit.requestFocus();
+      } else {
+        // Kept out on purpose -- a modal is up -- and moving focus into it would
+        // be worse than the mismatch.
+        _explainRefusal(explicit);
       }
-      // Otherwise an ancestor excluded this subtree on purpose -- a modal is up
-      // -- and moving focus into it would be worse than the mismatch.
       return;
     }
     // Outermost first, by walking children a level at a time. `descendants` is
@@ -182,25 +220,43 @@ class _TvOSFollowFocusCursorState extends State<TvOSFollowFocusCursor> {
     // Select presses the icon, which is this widget's own defect reinstated. The
     // announcement describes the outer control, so the outer control is the one
     // that must take focus.
+    FocusNode? refusing;
     List<FocusNode> level = _probe.children.toList();
     while (level.isNotEmpty) {
       final List<FocusNode> next = <FocusNode>[];
       for (final FocusNode node in level) {
-        if (!node.skipTraversal && node.canRequestFocus) {
-          node.requestFocus();
-          return;
+        // A node outside the traversal order holds a place for something else,
+        // as [_probe] does. A FocusTraversalGroup around a GestureDetector does
+        // not make that focusable.
+        if (!node.skipTraversal) {
+          if (node.canRequestFocus) {
+            node.requestFocus();
+            return;
+          }
+          refusing ??= node;
         }
         next.addAll(node.children);
       }
       level = next;
     }
+    // The child has a node, and the node says no. That is not the same as having
+    // none, and must not use up the one report made about that.
+    if (refusing != null) {
+      _explainRefusal(refusing);
+      return;
+    }
     _reportUnhonoured('the wrapped child has no focusable descendant, so there '
         'is no node to focus -- a GestureDetector or a bare tappable owns none');
   }
 
+  /// Asks the operating system rather than `defaultTargetPlatform`, which is iOS
+  /// on an iPhone and an iPad as well. The web comes first because there is no
+  /// operating system to ask there, and asking throws.
+  bool get _onTvos => !kIsWeb && FlutterTvosPlatform.isTvos;
+
   @override
   Widget build(BuildContext context) {
-    if (defaultTargetPlatform != TargetPlatform.iOS) {
+    if (!_onTvos) {
       return widget.child;
     }
     // [MergeSemantics] is load-bearing, not decoration. The focus engine only
